@@ -6,7 +6,14 @@ import {estimatedSize, lowerCredibleInterval, upperCredibleInterval} from './uti
 
 export class FilteredArbitrary<A> extends WrappedArbitrary<A> {
   sizeEstimation: BetaDistribution
-  static WARM_START_SCALE = 0
+  static ENABLE_CONSTRUCTOR_WARMUP = true
+
+  /**
+   * Optional strategy to determine the initial alpha/beta for a shrunk arbitrary.
+   * If undefined, defaults to Cold Start (alpha=2, beta=1).
+   * Used for internal studies to override shrinking behavior.
+   */
+  static WARM_START_STRATEGY?: (parentAlpha: number, parentBeta: number) => { alpha: number, beta: number }
 
   constructor(
     override readonly baseArbitrary: Arbitrary<A>,
@@ -19,17 +26,19 @@ export class FilteredArbitrary<A> extends WrappedArbitrary<A> {
 
     // Warm-up with a deterministic seed to prime the estimator
     // This prevents the "Cold Start" problem where size() is called before any sampling
-    const WARMUP_SEED = 0xCAFEBABE
-    const WARMUP_SAMPLES = 10
-    let seed = WARMUP_SEED
-    const lcg = () => {
-      seed = (Math.imul(seed, 1664525) + 1013904223) | 0
-      return (seed >>> 0) / 4294967296
-    }
+    if (FilteredArbitrary.ENABLE_CONSTRUCTOR_WARMUP) {
+      const WARMUP_SEED = 0xCAFEBABE
+      const WARMUP_SAMPLES = 10
+      let seed = WARMUP_SEED
+      const lcg = () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) | 0
+        return (seed >>> 0) / 4294967296
+      }
 
-    // Sample a few times to get a rough initial estimate
-    for (let i = 0; i < WARMUP_SAMPLES; i++) {
-      this.pick(lcg)
+      // Sample a few times to get a rough initial estimate
+      for (let i = 0; i < WARMUP_SAMPLES; i++) {
+        this.pick(lcg)
+      }
     }
   }
 
@@ -81,9 +90,16 @@ export class FilteredArbitrary<A> extends WrappedArbitrary<A> {
     const corners = shrunkBase.cornerCases()
     if (corners.length > 0 && !corners.some(c => this.f(c.value))) return NoArbitrary
 
-    const scale = FilteredArbitrary.WARM_START_SCALE
-    const newAlpha = scale > 0 ? this.sizeEstimation.alpha * scale : 2
-    const newBeta = scale > 0 ? this.sizeEstimation.beta * scale : 1
+    // Fast path: Default Cold Start (most common case)
+    if (!FilteredArbitrary.WARM_START_STRATEGY) {
+      return new FilteredArbitrary(shrunkBase, v => this.f(v), 2, 1)
+    }
+
+    // Slow path: Custom strategy for studies
+    const { alpha: newAlpha, beta: newBeta } = FilteredArbitrary.WARM_START_STRATEGY(
+      this.sizeEstimation.alpha,
+      this.sizeEstimation.beta
+    )
 
     return new FilteredArbitrary(shrunkBase, v => this.f(v), newAlpha, newBeta)
   }
