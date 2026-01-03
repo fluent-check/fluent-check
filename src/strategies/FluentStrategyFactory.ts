@@ -150,6 +150,17 @@ export class FluentStrategyFactory<Rec extends StrategyBindings = StrategyBindin
   }
 
   /**
+   * Enables or disables pattern-aware shrinking (Study H5-E).
+   *
+   * @param enabled - Whether to enable pattern-aware shrinking (default: true)
+   * @returns This factory for method chaining
+   */
+  withPatternShrinking(enabled = true): this {
+    this.configuration = {...this.configuration, patternShrinking: enabled}
+    return this
+  }
+
+  /**
    * Configures per-arbitrary shrinking (current default when shrinking is enabled).
    * Each quantifier's value is shrunk independently.
    */
@@ -202,11 +213,11 @@ export class FluentStrategyFactory<Rec extends StrategyBindings = StrategyBindin
   #updateShrinkerFactory() {
     // This should only be called when shrinking is enabled
     const strategyInstance = this.#createStrategyInstance(this.shrinkingStrategy)
-    
+
     // For Round-Robin and Delta-Debugging, use a small batch size (1) to ensure fairness.
     // For Sequential, use a large batch size (100) to ensure thorough search.
     const batchSize = this.shrinkingStrategy === 'sequential-exhaustive' ? 100 : 1
-    
+
     this.shrinkerFactory = <R extends StrategyBindings>() =>
       new PerArbitraryShrinker<R>(strategyInstance, batchSize)
   }
@@ -430,7 +441,11 @@ export class FluentStrategyFactory<Rec extends StrategyBindings = StrategyBindin
    * Default strategy composition.
    */
   defaultStrategy() {
-    this.configuration = {...this.configuration, shrinkSize: 500}
+    this.configuration = {
+      ...this.configuration,
+      shrinkSize: 500,
+      patternShrinking: true
+    }
     this.samplerConfig = {
       deduping: true,
       biased: true,

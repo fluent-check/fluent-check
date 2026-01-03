@@ -22,6 +22,8 @@ export type FluentConfig = {
   passRateThreshold?: number
   /** Interval (in tests) between confidence checks (default 100) */
   confidenceCheckInterval?: number
+  /** Whether to use pattern-aware shrinking (Study H5-E) */
+  patternShrinking?: boolean
 }
 
 export interface FluentStrategyInterface<Rec extends StrategyBindings = StrategyBindings> {

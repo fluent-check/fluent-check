@@ -1,4 +1,5 @@
 import type {Scenario, GivenNode, WhenNode, ThenNode} from '../Scenario.js'
+import {FilteredArbitrary} from '../arbitraries/index.js'
 import {createExecutableScenario} from '../ExecutableScenario.js'
 import type {CheckOptions, ProgressInfo} from './CheckOptions.js'
 import type {CheckExecutionContext, CheckOutcome} from './index.js'
@@ -39,6 +40,10 @@ export function prepareCheckExecution<Rec extends {}>(
   const factory: FluentStrategyFactory<Rec> =
     (strategyFactory as FluentStrategyFactory<Rec> | undefined) ??
     new FluentStrategyFactory<Rec>().defaultStrategy()
+
+  // Configure global flags based on strategy settings
+  // This is safe because check() is synchronous
+  FilteredArbitrary.ENABLE_PATTERN_RECOGNITION = factory.configuration.patternShrinking ?? true
 
   // Configure RNG on the factory before building
   if (rngBuilder !== undefined) {

@@ -14,7 +14,7 @@ import {
 
 export * from './types.js'
 import type {NonEmptyArray, ExactSizeArbitrary} from './types.js'
-export {Arbitrary, type HashFunction, type EqualsFunction} from './internal.js'
+export {Arbitrary, FilteredArbitrary, type HashFunction, type EqualsFunction} from './internal.js'
 export type {ArbitrarySize} from './types.js'
 export {NoArbitrary} from './NoArbitrary.js'
 export {FilteredArbitraryLegacy} from './FilteredArbitraryLegacy.js'
@@ -115,7 +115,7 @@ export {ArbitraryWeighted, type WeightedEntry} from './ArbitraryWeighted.js'
  * ])
  */
 export const weighted = <A>(entries: readonly [number, Arbitrary<A>][]): Arbitrary<A> => {
-  const filtered = entries.filter(([, a]) => a !== NoArbitrary) as [number, Arbitrary<A>][]
+  const filtered = entries.filter(([, a]) => a !== NoArbitrary)
   if (filtered.length === 0) return NoArbitrary
   if (filtered.length === 1) {
     const first = filtered[0]
