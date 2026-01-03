@@ -53,10 +53,46 @@ def analyze_performance(df):
         print(f"  Steps: {base_steps:.2f} -> {exp_steps:.2f} ({((exp_steps - base_steps)/base_steps):+.1%})")
         print(f"  Correct: {base_correct:.1%} -> {exp_correct:.1%}")
 
+def create_visualizations(df):
+    """Create visualizations for shrinking performance"""
+    figures_dir = Path('docs/evidence/figures')
+    figures_dir.mkdir(exist_ok=True, parents=True)
+
+    # 1. Correctness Comparison (Minimal Found)
+    plt.figure(figsize=(12, 6))
+    correctness = df.groupby(['predicate_name', 'strategy'])['found_minimal'].mean().unstack()
+    correctness.plot(kind='bar', color=['#95a5a6', '#2ecc71'], ax=plt.gca(), width=0.8)
+    plt.title('Shrinking Correctness: Baseline vs. Pattern-Aware', fontweight='bold')
+    plt.ylabel('Proportion Finding Minimal Counterexample')
+    plt.xlabel('Predicate')
+    plt.legend(title='Strategy')
+    plt.xticks(rotation=45, ha='right')
+    plt.grid(True, axis='y', alpha=0.3)
+    plt.tight_layout()
+    plt.savefig(figures_dir / 'pattern-shrinking-correctness.png', dpi=300)
+    plt.close()
+
+    # 2. Shrink Steps Comparison
+    plt.figure(figsize=(12, 6))
+    steps = df.groupby(['predicate_name', 'strategy'])['shrink_steps'].mean().unstack()
+    steps.plot(kind='bar', color=['#95a5a6', '#3498db'], ax=plt.gca(), width=0.8)
+    plt.title('Shrink Steps to Convergence: Baseline vs. Pattern-Aware', fontweight='bold')
+    plt.ylabel('Mean Shrink Steps')
+    plt.xlabel('Predicate')
+    plt.legend(title='Strategy')
+    plt.xticks(rotation=45, ha='right')
+    plt.grid(True, axis='y', alpha=0.3)
+    plt.tight_layout()
+    plt.savefig(figures_dir / 'pattern-shrinking-steps.png', dpi=300)
+    plt.close()
+
+    print(f"\n✓ Visualizations saved to {figures_dir}/")
+
 def main():
     df = load_data()
     if df is not None:
         analyze_performance(df)
+        create_visualizations(df)
 
 if __name__ == '__main__':
     main()
