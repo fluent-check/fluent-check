@@ -2,9 +2,13 @@
 export interface StudyConfig {
   id: string
   ts: string
-  py: string
+  py: string | string[]  // Can be single file or array of analysis files
   tags: string[]
   description: string
+  /** Dependencies: other study IDs that must run first (for data dependencies) */
+  depends?: string[]
+  /** CSV outputs: paths relative to docs/evidence/raw/ */
+  outputs?: string[]
 }
 
 export const registry: Record<string, StudyConfig> = {
@@ -213,5 +217,103 @@ export const registry: Record<string, StudyConfig> = {
     py: 'analysis/warm_start_shrinking.py',
     tags: ['apparatus', 'shrinking', 'warm-start', 'optimization'],
     description: 'Study I: Tests impact of warm-start posterior transfer during shrinking'
+  },
+  'warm-start-production': {
+    id: 'warm-start-production',
+    ts: 'scripts/evidence/warm-start-production.study.ts',
+    py: 'analysis/warm_start_production.py',
+    tags: ['apparatus', 'shrinking', 'warm-start', 'production'],
+    description: 'Study I-B: Tests warm-start with production settings and new strategies'
+  },
+  'warm-start-large-domain': {
+    id: 'warm-start-large-domain',
+    ts: 'scripts/evidence/warm-start-large-domain.study.ts',
+    py: 'analysis/warm_start_large_domain.py',
+    tags: ['apparatus', 'shrinking', 'warm-start', 'scale'],
+    description: 'Study I-C: Tests warm-start behavior with large domains (N>1000)'
+  },
+  'warm-start-spatial': {
+    id: 'warm-start-spatial',
+    ts: 'scripts/evidence/warm-start-spatial.study.ts',
+    py: 'analysis/warm_start_spatial.py',
+    tags: ['apparatus', 'shrinking', 'warm-start', 'spatial'],
+    description: 'Study I-D: Tests IQR-based spatial warm start strategies'
+  },
+  'warmup-fix-comparison': {
+    id: 'warmup-fix-comparison',
+    ts: 'scripts/evidence/warmup-fix-comparison.study.ts',
+    py: 'analysis/warmup_fix_comparison.py',
+    tags: ['apparatus', 'shrinking', 'calibration', 'fix'],
+    description: 'Compares different fixes for the CI boundary issue at p=1.0',
+    outputs: ['warmup-fix-comparison.csv']
+  },
+  'ci-calibration-advanced': {
+    id: 'ci-calibration-advanced',
+    ts: 'scripts/evidence/ci-calibration-advanced.study.ts',
+    py: 'analysis/ci_calibration_advanced.py',
+    tags: ['apparatus', 'statistics', 'calibration', 'advanced'],
+    description: 'Advanced CI calibration with multiple filter patterns'
+  },
+  'lazy-shrinking-boundary': {
+    id: 'lazy-shrinking-boundary',
+    ts: 'scripts/evidence/lazy-shrinking-boundary.study.ts',
+    py: 'analysis/lazy_shrinking_boundary.py',
+    tags: ['apparatus', 'shrinking', 'lazy', 'boundary'],
+    description: 'Tests lazy shrinking at boundary conditions'
+  },
+  'lazy-shrinking-simulation': {
+    id: 'lazy-shrinking-simulation',
+    ts: 'scripts/evidence/lazy-shrinking-simulation.study.ts',
+    py: 'analysis/lazy_shrinking_simulation.py',
+    tags: ['apparatus', 'shrinking', 'lazy', 'simulation'],
+    description: 'Simulates lazy shrinking behavior'
+  },
+  'hierarchical-pooling': {
+    id: 'hierarchical-pooling',
+    ts: 'scripts/evidence/hierarchical-pooling.study.ts',
+    py: 'analysis/hierarchical_pooling.py',
+    tags: ['apparatus', 'shrinking', 'hierarchical', 'pooling', 'H5'],
+    description: 'Study H5: Tests hierarchical Beta models for safe partial pooling during shrinking',
+    outputs: ['hierarchical-pooling.csv']
+  },
+  'directional-priors': {
+    id: 'directional-priors',
+    ts: 'scripts/evidence/directional-priors.study.ts',
+    py: 'analysis/directional_priors.py',
+    tags: ['apparatus', 'shrinking', 'adaptive', 'priors', 'H5-B'],
+    description: 'Study H5-B: Tests adaptive prior selection based on pilot sampling to detect shift direction',
+    outputs: ['directional-priors.csv']
+  },
+  'warmup-sample-size': {
+    id: 'warmup-sample-size',
+    ts: 'scripts/evidence/warmup-sample-size.study.ts',
+    py: 'analysis/warmup_sample_size.py',
+    tags: ['apparatus', 'shrinking', 'warmup', 'optimization', 'H5-C'],
+    description: 'Study H5-C: Tests how many warmup samples are needed to detect shift direction reliably',
+    outputs: ['warmup-sample-size.csv']
+  },
+  'real-world-shift': {
+    id: 'real-world-shift',
+    ts: 'scripts/evidence/real-world-shift.study.ts',
+    py: 'analysis/real_world_shift.py',
+    tags: ['apparatus', 'shrinking', 'empirical', 'distribution', 'H5-D'],
+    description: 'Study H5-D: Analyzes empirical frequency of shift patterns in realistic predicates',
+    outputs: ['real-world-shift.csv']
+  },
+  'pattern-recognition': {
+    id: 'pattern-recognition',
+    ts: 'scripts/evidence/pattern-recognition.study.ts',
+    py: 'analysis/pattern_recognition.py',
+    tags: ['apparatus', 'shrinking', 'pattern-recognition', 'H5-E'],
+    description: 'Study H5-E: Tests accuracy of statistical pattern recognition for predicate-aware shrinking',
+    outputs: ['pattern-recognition.csv']
+  },
+  'pattern-shrinking-performance': {
+    id: 'pattern-shrinking-performance',
+    ts: 'scripts/evidence/pattern-shrinking-performance.study.ts',
+    py: 'analysis/pattern_shrinking_performance.py',
+    tags: ['apparatus', 'shrinking', 'performance', 'H5-E'],
+    description: 'Study H5-E Phase 2: Tests performance of pattern-aware shrinking',
+    outputs: ['pattern-shrinking-performance.csv']
   },
 }

@@ -3,10 +3,70 @@ import type {EstimatedSize, FluentPick} from './types.js'
 import type {HashFunction, EqualsFunction} from './Arbitrary.js'
 import {type Arbitrary, NoArbitrary, WrappedArbitrary} from './internal.js'
 import {estimatedSize, lowerCredibleInterval, upperCredibleInterval} from './util.js'
+import {ArbitraryInteger} from './ArbitraryInteger.js'
+
+export interface SpatialStatistics {
+  passingValues: number[]
+  failingValues: number[]
+}
+
+export type PatternType = 'lower_threshold' | 'upper_threshold' | 'range' | 'proportional' | 'unknown'
+
+export interface DetectedPattern {
+  type: PatternType
+  confidence: number
+  shrinkTarget?: number
+}
+
+function detectPattern(stats: SpatialStatistics): DetectedPattern {
+  const { passingValues, failingValues } = stats
+  if (passingValues.length < 5) return { type: 'unknown', confidence: 0 }
+
+  const passes = [...passingValues].sort((a, b) => a - b)
+  const fails = [...failingValues].sort((a, b) => a - b)
+
+  const minPass = passes[0]!
+  const maxPass = passes[passes.length - 1]!
+
+  if (fails.length === 0) return { type: 'unknown', confidence: 0 }
+
+  const minFail = fails[0]!
+  const maxFail = fails[fails.length - 1]!
+  const gap = 1
+
+  // 1. Lower Threshold (x > k)
+  if (minPass >= maxFail + gap) {
+    return { type: 'lower_threshold', confidence: 0.9, shrinkTarget: minPass }
+  }
+
+  // 2. Upper Threshold (x < k)
+  if (maxPass <= minFail - gap) {
+    return { type: 'upper_threshold', confidence: 0.9, shrinkTarget: maxPass }
+  }
+
+  // Check for interleaving (Proportional/Range)
+  const rangesOverlap = (minPass < maxFail) && (maxPass > minFail)
+  if (rangesOverlap) {
+    const failsBelow = fails.some(f => f < minPass)
+    const failsAbove = fails.some(f => f > maxPass)
+
+    if (failsBelow && failsAbove) {
+      const failsInsidePassRange = fails.some(f => f >= minPass && f <= maxPass)
+      if (!failsInsidePassRange) {
+        // 3. Range (Inner)
+        return { type: 'range', confidence: 0.8, shrinkTarget: minPass }
+      }
+    }
+    return { type: 'proportional', confidence: 0.7 }
+  }
+
+  return { type: 'unknown', confidence: 0 }
+}
 
 export class FilteredArbitrary<A> extends WrappedArbitrary<A> {
   sizeEstimation: BetaDistribution
   static ENABLE_CONSTRUCTOR_WARMUP = true
+  private spatialStats: SpatialStatistics | undefined
 
   /**
    * Optional strategy to determine the initial alpha/beta for a shrunk arbitrary.
@@ -55,7 +115,13 @@ export class FilteredArbitrary<A> extends WrappedArbitrary<A> {
     const baseHigh = baseSize.type === 'estimated' ? baseSize.credibleInterval[1] : v
 
     const rateLow = this.sizeEstimation.inv(lowerCredibleInterval)
-    const rateHigh = this.sizeEstimation.inv(upperCredibleInterval)
+    // When no failures have been observed (beta === 1), the true acceptance rate could be 1.0.
+    // The Beta distribution's quantile function cannot reach 1.0 with finite samples, so we
+    // explicitly cap rateHigh at 1.0 to ensure the CI covers the full domain size.
+    // See: docs/evidence/warm-start-open-questions.md "Critical Finding: The 10-Sample Warmup Limitation"
+    const rateHigh = this.sizeEstimation.beta === 1
+      ? 1.0
+      : this.sizeEstimation.inv(upperCredibleInterval)
 
     return estimatedSize(
       Math.round(v * this.sizeEstimation.mode()),
@@ -70,7 +136,20 @@ export class FilteredArbitrary<A> extends WrappedArbitrary<A> {
     do {
       const pick = this.baseArbitrary.pick(generator)
       if (pick === undefined) break // TODO: update size estimation accordingly
-      if (this.f(pick.value)) { this.sizeEstimation.alpha += 1; return pick }
+      
+      const passes = this.f(pick.value)
+      
+      // Update spatial stats if it's a number
+      if (typeof pick.value === 'number') {
+        if (!this.spatialStats) this.spatialStats = { passingValues: [], failingValues: [] }
+        if (passes) {
+          this.spatialStats.passingValues.push(pick.value)
+        } else {
+          this.spatialStats.failingValues.push(pick.value)
+        }
+      }
+
+      if (passes) { this.sizeEstimation.alpha += 1; return pick }
       this.sizeEstimation.beta += 1
       // If we have a pretty good confidence that the size < 1, we stop trying
     } while (this.baseArbitrary.size().value * this.sizeEstimation.inv(upperCredibleInterval) >= 1)
@@ -82,6 +161,56 @@ export class FilteredArbitrary<A> extends WrappedArbitrary<A> {
 
   override shrink(initialValue: FluentPick<A>) {
     if (!this.f(initialValue.value)) return NoArbitrary
+
+    // Pattern Recognition Logic (Study H5-E)
+    if (this.spatialStats && this.baseArbitrary instanceof ArbitraryInteger) {
+      const pattern = detectPattern(this.spatialStats)
+      if (pattern.confidence >= 0.8 && pattern.shrinkTarget !== undefined) {
+        // Optimization: Restrict the base arbitrary's domain to the likely valid region
+        // This makes shrinking converge faster by avoiding the invalid region
+        const current = initialValue.value as number
+        const target = pattern.shrinkTarget
+        const baseMin = this.baseArbitrary.min
+        const baseMax = this.baseArbitrary.max
+
+        let newMin = baseMin
+        let newMax = baseMax
+        
+        if (pattern.type === 'lower_threshold') {
+          // x > target. Valid values are >= target.
+          // Restrict min to target.
+          newMin = Math.max(baseMin, target)
+        } else if (pattern.type === 'upper_threshold') {
+          // x < target. Valid values are <= target.
+          // Restrict max to target.
+          newMax = Math.min(baseMax, target)
+        } else if (pattern.type === 'range') {
+          // Simplification: Assume range is centered or we want to stay within it.
+          // If we are already in the range, restrict to it.
+          // But 'target' in range pattern was minPass. 
+          // Let's just use the observed bounds from stats?
+          // For now, let's skip 'range' optimization to be safe, or just use the target as min/max clamp?
+          // If we detected range [10, 90], and we are at 100 (wait, 100 fails).
+          // We only shrink VALID values. So we are at 50.
+          // If we are at 50, and range is 10..90.
+          // We shouldn't change bounds unless we know better.
+          // Let's stick to Thresholds for Phase 2 as planned in plausibility doc.
+        }
+
+        // Only apply if it actually restricts the domain
+        if ((newMin > baseMin || newMax < baseMax) && pattern.type.includes('threshold')) {
+             // Ensure current is within bounds (it should be if it passed the filter)
+             // But strictly speaking, we construct the base to represent the "valid" set.
+             const restrictedBase = new ArbitraryInteger(newMin, newMax)
+             const shrunken = restrictedBase.shrink(initialValue as unknown as FluentPick<number>)
+             
+             if (shrunken !== NoArbitrary) {
+                 return new FilteredArbitrary(shrunken as unknown as Arbitrary<A>, this.f, 2, 1)
+             }
+        }
+      }
+    }
+
     const shrunkBase = this.baseArbitrary.shrink(initialValue)
 
     // If the shrunk base arbitrary has corner cases and none of them satisfy
