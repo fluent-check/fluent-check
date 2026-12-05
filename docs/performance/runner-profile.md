@@ -53,3 +53,64 @@ node --cpu-prof --cpu-prof-dir="$baseline" scripts/benchmark-runner.mjs targets
 ```
 
 The script also accepts `scalar`, `tuples`, `exact`, `coverage`, `shrinking`, and `events`. [Benchmark harness](../../scripts/benchmark-runner.mjs)
+
+## Fully bound filtered shrinking
+
+This comparison isolates the change from `c216183` to `0980090`. Once all quantifiers are bound during shrinking, the runner evaluates the candidate assignment once. The experiment uses Node 26.13.1, checks `x < 102` over even integers from 0 through 1,000, and gives both builds an exploration budget of 200 and a shrink budget of 200 candidates. The minimum failing value is `102`. Each build checks seeds 0 through 119 in each of seven measured batches after 40 warm-up checks. This is a separate experiment from the earlier point-estimate optimization. [Shrink evaluation](../../src/strategies/Shrinker.ts) · [Earlier measurement](../roadmap.md#1-make-outcomes-and-shrinking-trustworthy)
+
+| Sampling | Runs reaching `102`, before → after | Shrink predicate calls, before → after | Filter calls per build |
+| --- | ---: | ---: | ---: |
+| With replacement | 588/840 → 588/840 | 10,737,146 → 126,889 | 916,272 |
+| Without replacement | 819/840 → 819/840 | 90,979 → 90,979 | 6,222,965 |
+
+For each sampling policy, both builds returned the same counterexample, exploration count, and shrink candidate count for every trial. All four sets of 840 checks took 889 exploration predicate calls each. The with-replacement comparison isolates repeated evaluations after a candidate was selected. Without replacement, verifying a fully bound candidate already took one predicate call. The search for distinct candidates made more filter calls and reached the minimum more often in this fixture.
+
+The predicate counter increments in the assertion callback. Subtract `statistics.testsRun` to isolate calls made during shrinking. `statistics.shrinking.candidatesTested` counts candidate attempts, while the filter callback counter also includes values rejected before a candidate reaches the assertion. The measurement starts with the check, excluding arbitrary construction.
+
+### Reproduce the call counts
+
+Run these commands from the repository root after installing the locked dependencies with `npm ci`.
+
+```sh
+bench_dir=$(mktemp -d)
+for ref in c216183 0980090; do
+  mkdir "$bench_dir/$ref"
+  git archive "$ref" src package.json tsconfig.json | tar -x -C "$bench_dir/$ref"
+  ln -s "$PWD/node_modules" "$bench_dir/$ref/node_modules"
+  npm run build --prefix "$bench_dir/$ref" || exit
+done
+
+node --input-type=module - "$bench_dir" <<'JS'
+import assert from 'node:assert/strict'
+import {pathToFileURL} from 'node:url'
+
+for (const revision of ['c216183', '0980090']) {
+  const fc = await import(pathToFileURL(`${process.argv[2]}/${revision}/dist/index.js`))
+  for (const dedup of [false, true]) {
+    const totals = {revision, dedup, minima: 0, exploration: 0, shrink: 0, filter: 0}
+    let propertyCalls = 0
+    let filterCalls = 0
+    const strategy = fc.strategy().withSampleSize(200).withShrinking(200)
+    if (dedup) strategy.withoutReplacement()
+    const scenario = fc.scenario().config(strategy)
+      .forall('x', fc.integer(0, 1000).filter(x => { filterCalls++; return x % 2 === 0 }))
+      .then(({x}) => { propertyCalls++; return x < 102 })
+
+    for (let seed = 0; seed < 40; seed++) scenario.check({seed})
+    for (let batch = 0; batch < 7; batch++) {
+      for (let seed = 0; seed < 120; seed++) {
+        propertyCalls = 0
+        filterCalls = 0
+        const result = scenario.check({seed})
+        assert.equal(result.outcome, 'counterexample')
+        if (result.example.x === 102) totals.minima++
+        totals.exploration += result.statistics.testsRun
+        totals.shrink += propertyCalls - result.statistics.testsRun
+        totals.filter += filterCalls
+      }
+    }
+    console.log(totals)
+  }
+}
+JS
+```
