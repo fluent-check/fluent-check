@@ -44,7 +44,7 @@ FluentCheck builds an immutable Scenario AST (see `.buildScenario()`) and execut
 At a high level:
 
 - For pure `forall` scenarios, execution searches for a counterexample. Finding one makes the result unsatisfiable.
-- For scenarios with at least one `exists`, execution searches for a witness. Finding one makes the result satisfiable; exhausting the budget without a witness makes the result unsatisfiable.
+- For scenarios with at least one `exists`, execution searches for a witness. Finding one can satisfy the scenario. A search that exhausts its budget without a witness currently returns `satisfiable: false`, which can also occur when a witness exists outside the sampled inputs.
 
 Shrinking behavior:
 
@@ -96,11 +96,7 @@ This ability to combine quantifiers enables expressing sophisticated mathematica
 
 ## Comparison with Other Frameworks
 
-Most property testing frameworks only implement universal quantification (forall) implicitly, without providing a way to express existential properties. FluentCheck's explicit support for both types of quantifiers makes it more expressive and flexible for different testing scenarios. This distinction is particularly valuable for:
-
-1. Mathematical properties that naturally involve both kinds of quantifiers
-2. Proving existence of elements with certain properties
-3. Finding specific values that satisfy complex conditions
+FluentCheck expresses the order of universal and existential bindings in one typed chain. ScalaCheck offers both as property combinators, and Hypothesis has `find()` for searching for a matching value. See the [library comparison](fluentcheck-comparison.md) for the two quantifier orders side by side, the behavior on search exhaustion, and a proposed bounded-search workflow.
 
 ---
 
@@ -115,7 +111,7 @@ FluentCheck's existential quantifier support has been validated through empirica
 Key findings:
 - Dense witnesses (50%+ density): Near 100% detection in 1-5 tests
 - Moderate witnesses (10% density): ~99% detection with 50 samples
-- Mixed quantifier patterns (exists-forall, forall-exists) work efficiently
+- The `exists_forall` study scenario found a witness in 99.5% of trials with a sample budget of 50
 
 For detailed results, see [Statistical Evidence: Existential Quantifier Study](evidence/README.md#4-existential-quantifier-study).
 

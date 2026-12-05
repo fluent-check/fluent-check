@@ -668,6 +668,8 @@ For more details on each feature, check out our detailed documentation:
 - [Reporting and Progress](docs/reporting.md)
 - [Test Case Classification & Coverage](docs/test-case-classification.md)
 - [Smart Shrinking](docs/smart-shrinking.md)
+- [Shrinking experiment and candidate prioritization](docs/research/shrink-candidate-prioritization.md)
+- [Comparison with other property-testing libraries](docs/fluentcheck-comparison.md)
 - [Customizable Strategies](docs/customizable-strategies.md)
 - [Composable Arbitraries](docs/composable-arbitraries.md)
 - [Chained Type Inference](docs/chained-type-inference.md)

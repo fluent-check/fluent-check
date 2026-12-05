@@ -2,6 +2,8 @@
 
 FluentCheck implements an advanced shrinking system that finds simpler counterexamples when a property test fails, making debugging easier and more efficient.
 
+The [shrinking research note](research/shrink-candidate-prioritization.md) documents how pattern-based candidate priorities could improve the search and what checks are needed to preserve correctness.
+
 ## Design Philosophy
 
 When a property test fails, the initial counterexample is often complex and contains irrelevant details. Shrinking aims to find the simplest possible counterexample that still fails the property. FluentCheck's shrinking system is:
@@ -156,4 +158,4 @@ This is illustrated in the handling of tuple arbitraries, where each component i
 
 ## Comparison with Other Frameworks
 
-While many property testing frameworks implement some form of shrinking, FluentCheck's approach is distinguished by its integration with the type system, allowing for more precise and type-safe shrinking operations. Unlike frameworks that use ad-hoc shrinking strategies, FluentCheck's shrinking is built into the arbitrary system, ensuring consistent behavior across different types of values. 
+While many property testing frameworks implement some form of shrinking, FluentCheck's approach is distinguished by its integration with the type system, allowing for more precise and type-safe shrinking operations. Unlike frameworks that use ad-hoc shrinking strategies, FluentCheck's shrinking is built into the arbitrary system, ensuring consistent behavior across different types of values.

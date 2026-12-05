@@ -1,6 +1,6 @@
 # Statistical Evidence for Confidence-Based Termination
 
-This document presents empirical evidence that FluentCheck's confidence-based termination feature works as designed. Unlike traditional property-based testing with fixed sample sizes, confidence-based termination adapts test effort based on statistical confidence.
+This document presents experiments on FluentCheck's confidence-based termination and the mechanisms that feed it. The findings apply to the configurations and properties studied. See the [library comparison and reproduction](../fluentcheck-comparison.md#observed-behavior-and-limits) for a case where nested sampling inflates reported confidence.
 
 ## Overview
 

@@ -1,6 +1,6 @@
 # Classification and Coverage
 
-FluentCheck provides first-class tools to understand what your property tests actually exercised. You can classify and label test cases, collect value distributions, and enforce coverage targets with statistical confidence.
+FluentCheck can classify and label test cases, collect value distributions, and flag coverage targets that the observed frequencies fall short of supporting.
 
 ## Classification and Labeling
 
@@ -30,7 +30,7 @@ Classification runs before preconditions, so discarded cases are still counted i
 
 ## Coverage Requirements with Confidence
 
-`cover` and `coverTable` declare coverage targets (percentages) you expect to hit. `checkCoverage()` verifies them using Wilson score confidence intervals, throwing if any target cannot be supported at the chosen confidence level (default 95%).
+`cover` and `coverTable` declare coverage targets (percentages) you expect to hit. `checkCoverage()` computes a Wilson score interval for each frequency and throws when a target exceeds the interval's upper bound. The default interval level is 95%. A target inside the interval is treated as satisfied even if the observed frequency is lower. See the [coverage probe and QuickCheck comparison](fluentcheck-comparison.md#observed-behavior-and-limits).
 
 ```typescript
 import * as fc from 'fluent-check'
@@ -39,7 +39,7 @@ const result = fc.scenario()
   .forall('x', fc.integer(-100, 100))
   .cover(40, ({x}) => x < 0, 'negative')
   .cover(40, ({x}) => x > 0, 'positive')
-.coverTable('parity', { even: 45, odd: 45 }, ({x}) => x % 2 === 0 ? 'even' : 'odd')
+  .coverTable('parity', { even: 45, odd: 45 }, ({x}) => x % 2 === 0 ? 'even' : 'odd')
   .then(({x}) => x + 0 === x)
   .checkCoverage({ confidence: 0.99 })
 
@@ -51,9 +51,6 @@ for (const entry of result.statistics.coverageResults ?? []) {
 
 Key details:
 
-- `cover(percentage, predicate, label)`: requires at least `percentage`% of test cases to satisfy `predicate`.
+- `cover(percentage, predicate, label)`: declares a minimum target frequency of `percentage`% for the given predicate.
 - `coverTable(name, categories, getCategory)`: sets multiple labeled targets under `name.*`.
-- `checkCoverage({ confidence })`: runs the scenario and validates requirements; it throws if any `coverageResults` entry has `satisfied === false`.
-- Coverage verification is based on Wilson score intervals, so you get meaningful bounds even with smaller sample sizes.
-
-Coverage targets are recorded alongside classifications, making it easy to combine distribution insight with enforceable guarantees.
+- `checkCoverage({ confidence })`: runs the scenario and throws if any `coverageResults` entry has `satisfied === false`. Each entry reports its observed percentage and interval.

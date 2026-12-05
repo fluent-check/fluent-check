@@ -1,6 +1,6 @@
 # Statistical Confidence in Property Testing
 
-FluentCheck provides statistical confidence calculations that go beyond simple pass/fail outcomes. Instead of running a fixed number of tests and hoping for the best, you get quantifiable confidence in your results.
+FluentCheck uses a Beta-Binomial model to estimate whether a pass rate exceeds a chosen threshold. The model treats evaluations as independent draws from one input distribution. The default nested explorer reuses sampled inputs across combinations, so its reported confidence can overstate the evidence. See the [reproduction and library comparison](fluentcheck-comparison.md#observed-behavior-and-limits).
 
 ## The Problem with Fixed Sample Sizes
 
@@ -29,12 +29,12 @@ flowchart LR
     CheckMax -->|Yes| MaxReached[Max Tests Reached]
 ```
 
-FluentCheck uses **Bayesian statistics** to calculate the probability that your property holds:
-- Starts with no assumptions (uniform prior)
-- Updates confidence after each test
+FluentCheck uses **Bayesian statistics** to estimate the probability that the pass rate exceeds the configured threshold:
+- Starts with a uniform prior over pass rates
+- Recalculates confidence at the configured check interval
 - Stops early when target confidence is reached, or immediately when a bug is found (bounded by your configured limits like `sampleSize`)
 
-**Example**: "95% confident the pass rate exceeds 99.9%" is a precise statistical statement, unlike "ran 100 tests."
+For independent draws, the estimate applies to the distribution used to generate those inputs.
 
 ---
 
@@ -64,6 +64,7 @@ console.log(`Tests run: ${result.statistics.testsRun}`)
 ```typescript
 // Shorthand for confidence-based testing
 const result = fc.scenario()
+  .config(fc.strategy().withSampleSize(5000))
   .forall('x', fc.integer())
   .then(({x}) => x * x >= 0)
   .checkWithConfidence(0.99)
@@ -76,7 +77,7 @@ console.log(`Credible interval: [${result.statistics.credibleInterval[0].toFixed
 ### Minimum Confidence Requirement
 
 ```typescript
-// Continue past sample size if confidence is too low
+// Allow further evaluations if the explorer can supply more inputs
 fc.scenario()
   .config(fc.strategy()
     .withSampleSize(1000)
@@ -87,13 +88,13 @@ fc.scenario()
   .check()
 ```
 
-If 1000 tests run but confidence is below 95%, testing continues (up to `maxIterations`) until confidence is met.
+The default nested explorer builds its sample pools from `sampleSize`. Even with a higher `maxIterations`, it may exhaust those pools before reaching the target. To allow more evaluations with that explorer, increase `sampleSize` and configure early stopping with `withConfidence()`.
 
 ---
 
 ## Empirical Evidence
 
-FluentCheck's confidence-based termination has been validated through comprehensive empirical studies. Full methodology and reproducible data available in [`docs/evidence/`](evidence/README.md).
+The [evidence suite](evidence/README.md) documents the test properties, sampling strategies, and reproducible data for each study.
 
 ### Efficiency: Adapts to Property Complexity
 
@@ -106,34 +107,15 @@ Confidence-based testing automatically adjusts test effort based on property cha
 | common_failure | 99% | 67 | 54% find bugs before confidence |
 | frequent_failure | 95% | 19 | 100% find bugs quickly |
 
-**Key Finding**: Properties with more failures terminate faster via bug detection. Simple properties terminate at the minimum (100 tests), while complex properties get appropriate scrutiny.
+Properties with more frequent failures tended to terminate earlier in this study because the runner found a failure sooner.
 
-### Reliability: 100% Precision
+### Calibration Results
 
-When FluentCheck claims confidence, it's always correct:
+The [calibration study](evidence/README.md#2-calibration-study) observed zero false positives for its particular properties and configuration. A [separate probe](fluentcheck-comparison.md#observed-behavior-and-limits) found that reusing sampled values across two bindings produced overconfident results.
 
-| Metric | Value | Interpretation |
-|--------|-------|----------------|
-| **Precision** | 100% | When confidence claimed, threshold always met |
-| **Specificity** | 100% | When threshold not met, bugs always found |
-| **False Positives** | 0 | Never claims confidence incorrectly |
+### Detection of Rare Failures
 
-**Key Finding**: The system never makes false positive claims. If it says "95% confident", you can trust it.
-
-### Detection Rate: Statistical Guarantees vs Fixed Samples
-
-Comparison of rare bug detection (0.2% failure rate):
-
-| Method | Detection Rate | Mean Tests | Statistical Claim |
-|--------|---------------|------------|-------------------|
-| fixed_100 | 24% | 84 | "Ran 100 tests" |
-| fixed_500 | 76% | 273 | "Ran 500 tests" |
-| confidence_0.95 | 48% | 223 | "95% confident pass rate > 99.9%" |
-| confidence_0.99 | 58% | 285 | "99% confident pass rate > 99.9%" |
-
-**Key Finding**: Fixed sampling can achieve higher raw detection rates, but confidence-based testing provides **statistical guarantees about what was tested**, not just "ran N tests."
-
-*See [`docs/evidence/README.md`](evidence/README.md) for full study details, figures, and reproducibility instructions.*
+The [detection study](evidence/README.md#3-detection-rate-study) compares the number of evaluations and detection rate for fixed budgets and confidence-based stopping on a property with a 0.2% failure rate. The results illustrate the trade-off between stopping early and continuing to look for rare failures.
 
 ---
 
@@ -164,8 +146,8 @@ fc.strategy().withMinConfidence(0.90).withSampleSize(1000)
 ```
 
 - **Parameter**: Minimum confidence level between 0 and 1
-- **Behavior**: If `sampleSize` is reached but confidence is below this threshold, testing continues
-- **Use case**: Ensure minimum confidence even with fixed sample size
+- **Behavior**: Allows testing past `sampleSize` while confidence is below this threshold, subject to `maxIterations` and the inputs the explorer can supply
+- **Default explorer**: Its sample pools can run out while the confidence target is still unmet
 
 #### `withPassRateThreshold(threshold: number)`
 
@@ -224,7 +206,7 @@ All test results include confidence statistics:
 
 #### `statistics.confidence?: number`
 
-Bayesian confidence that the property holds (0-1).
+Estimated posterior probability that the pass rate exceeds the threshold (0–1), under the sampling model.
 
 ```typescript
 if (result.statistics.confidence !== undefined) {
@@ -233,7 +215,7 @@ if (result.statistics.confidence !== undefined) {
 ```
 
 - Represents P(pass_rate > threshold | observed_data)
-- Only present when tests were run (not when property fails immediately)
+- Present when there is at least one counted pass or failure
 
 #### `statistics.credibleInterval?: [number, number]`
 
@@ -256,18 +238,14 @@ console.log(`95% credible interval: [${(lower*100).toFixed(1)}%, ${(upper*100).t
 | **CI/CD pipelines** | Fixed sample size | Predictable test duration |
 | **Time-constrained environments** | Fixed sample size | Must finish within time limit |
 | **Consistent benchmarks** | Fixed sample size | Same test count for comparison |
-| **Critical systems** | Confidence-based | Statistical guarantees required |
-| **Unknown property complexity** | Confidence-based | Adapts test effort appropriately |
-| **Complex types (records, nested)** | Confidence-based | Handles combinatorial explosion |
-| **Quantifiable risk assessment** | Confidence-based | "95% confident" vs "ran 100 tests" |
+| **Independent draws from a specified distribution** | Confidence-based | Can stop when the estimate reaches the target |
+| **Multiple bindings with reused samples** | Fixed sample size | Gives an evaluation budget without treating correlated outcomes as independent evidence |
 
 ### Decision Guide
 
 **Use confidence-based termination when:**
-- You need statistical guarantees ("95% confident the bug rate is < 0.1%")
-- Property complexity is variable or unknown
-- You want to optimize test execution (fast on simple, thorough on complex)
-- Testing critical systems where reliability is paramount
+- The pass rate under a specific distribution is the quantity you want to estimate
+- Inputs are independent draws from that distribution, and the test budget is large enough to reach the target
 
 **Use fixed sample size when:**
 - Test duration must be predictable
@@ -281,7 +259,7 @@ console.log(`95% credible interval: [${(lower*100).toFixed(1)}%, ${(upper*100).t
 
 ### Confidence Check Interval
 
-FluentCheck checks confidence at configurable intervals (default: **100 tests**).
+FluentCheck considers the stop condition at configurable intervals (default: **100 tests**) and at the test limit. It requires at least 10 evaluations before stopping on confidence.
 
 ```typescript
 // Default interval
@@ -294,11 +272,10 @@ fc.strategy()
 ```
 
 **Implications:**
-- **Minimum termination**: Equal to the check interval for properties without failures
-- **Granularity**: Confidence-based stopping occurs at multiples of the interval
+- **Granularity**: The threshold can be met between checks. The evaluator considers stopping at the next check.
 - **Performance tradeoff**: Smaller intervals are more responsive but have higher computational cost
 
-Properties that never fail will terminate at the check interval, 2x interval, 3x interval, etc. Properties that fail may terminate at any point when a failure is found.
+The runner can also stop when it finds a failure, exhausts its sample pools, or reaches its evaluation budget.
 
 ### Default Threshold: Why 0.999?
 
@@ -512,33 +489,11 @@ npm run evidence:quick  # Quick mode (~5 seconds)
 
 ## Comparison with Other Frameworks
 
-Most property testing frameworks use fixed sample sizes or heuristic-based adaptation:
-
-| Framework | Default Tests | Adaptation | Statistical Guarantee |
-|-----------|---------------|------------|----------------------|
-| **QuickCheck (Haskell)** | 100 | None (fixed) | None |
-| **Hypothesis (Python)** | Variable | Coverage-guided heuristics | None |
-| **fast-check (JavaScript)** | 100 | None (fixed) | None |
-| **FluentCheck** | Adaptive | Bayesian inference | Yes |
-
-**Key differences:**
-
-- **Hypothesis** uses coverage-guided heuristics to adapt testing, but does not provide Bayesian confidence semantics. Its adaptation is based on code coverage, not statistical inference about pass rates.
-
-- **FluentCheck** provides proper probabilistic guarantees: "95% confident the true pass rate exceeds 99.9%" is a precise Bayesian statement that Hypothesis cannot make.
-
-FluentCheck's **Bayesian confidence** provides:
-1. **Quantifiable guarantees**: "95% confident" vs "ran 100 tests"
-2. **Adaptive termination**: Based on statistical evidence, not arbitrary counts or heuristics
-3. **Statistical rigor**: Founded on established Bayesian inference with conjugate priors
-4. **Credible intervals**: Proper uncertainty quantification included
-5. **Configurable trade-offs**: Threshold, confidence level, and check interval all adjustable
-
-This makes FluentCheck particularly suitable for critical systems where statistical guarantees are valuable.
+Fast-check exposes a test count through `numRuns`. Haskell QuickCheck can keep sampling to decide whether input category frequencies meet requirements. FluentCheck's Bayesian calculation models the overall property pass rate. See the [library comparison](fluentcheck-comparison.md#where-the-libraries-differ) for the differences and their limits.
 
 ---
 
-## Key Insight: Conservative by Design
+## Stopping on a Failure
 
 FluentCheck prioritizes **bug detection over confidence claims**. When a property has a pass rate close to (but above) the threshold, FluentCheck will often find a failure before achieving confidence.
 
@@ -547,12 +502,7 @@ FluentCheck prioritizes **bug detection over confidence claims**. When a propert
 - If a failure is found, testing terminates immediately (correct: bug found)
 - If no failure found in first 100 tests, confidence check occurs
 
-This means "low sensitivity" for near-threshold properties is **correct behavior**, not miscalibration:
-- Finding a bug is more valuable than claiming confidence
-- The system never makes false positive claims (100% precision)
-- When confidence is claimed, the threshold is always actually met
-
-**This is exactly what you want in a testing tool.**
+Failing early accounts for some near-threshold runs that end before reaching their confidence target. Calibration also depends on the sampling model.
 
 ---
 
@@ -566,6 +516,4 @@ For readers interested in the statistical foundations:
 
 - **Statistical software testing**: Whalen et al., "Coverage Metrics for Requirements-based Testing" (ISSTA 2006) explores statistical approaches to testing.
 
-- **Hypothesis adaptive testing**: MacIver & Hatfield-Dodds, "Hypothesis: A new approach to property-based testing" (unpublished) describes coverage-guided adaptation.
-
-The key novelty in FluentCheck is integrating Bayesian confidence-based termination into a mainstream JavaScript/TypeScript PBT library with proper statistical semantics and reproducible evidence.
+- **Sequential inference**: Howard et al., [Time-uniform, nonparametric, nonasymptotic confidence sequences](https://arxiv.org/abs/1810.08240), gives methods for intervals valid across stopping times under their sampling assumptions.
