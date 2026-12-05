@@ -27,6 +27,38 @@ On Node 26, across seven profiled batches of 100 complete proofs, converting the
 
 The benefit here is a declarative quantified check that applies one budget across both bindings and returns the input that refutes the formula. For early bug discovery under a tight budget, random workload selection remains competitive and can avoid an unfavorable enumeration order.
 
+## Dependent schedule domains
+
+A separate prototype generates schedules from the current jobs. It visits slots inside each job's window and rejects slots that are already occupied. Each branch gets its own lazy iterator. The prototype checks every generated schedule list against filtering the independent permutation list for all 216 workloads. It also compares 2,048 Boolean formulas over three quantifiers with direct truth-table reduction. Some of those formulas have an empty domain for one prefix and a nonempty domain for another.
+
+On all three workload orders, the prototype agrees with FluentCheck's fixed-permutation search on both verdicts and the refuting jobs. For the input-order policy, predicate evaluations fall from 9 to 4, 6 to 1, and 62 to 11. Fixing the refuting jobs and rerunning the dependent domain reproduces each refutation. The prototype charges domain openings, yielded bindings, and each attempted slot, including slots rejected before a schedule can be yielded.
+
+| Complete deadline proof | Fixed permutations | Dependent schedules |
+| --- | ---: | ---: |
+| Three jobs, 142 feasible workloads | 439 evaluations, 724 domain work units | 142 evaluations, 1,145 domain work units |
+| Eight jobs, reverse singleton windows | 40,320 evaluations, 40,323 domain work units | 1 evaluation, 12 domain work units |
+
+With caps of 150 predicate evaluations and 2,000 domain work units, the dependent search completes the three-job proof and the fixed search exhausts its predicate budget. With caps of 1,500 evaluations and 900 domain work units, the fixed search completes and the dependent search exhausts its domain budget. With caps of 108 on both resources, the dependent search proves the eight-job case and the fixed search runs out of domain work. This eight-job fixture has one legal schedule, deliberately placed last in the fixed permutation order.
+
+Both variants use the same prototype evaluator during timing. Fixed permutations are precomputed and reused outside the timed batches. On Node 26, seven batches of 100 three-job proofs had medians of 4.56 ms for fixed permutations and 4.81 ms for dependent schedules. On Node 24 the medians were 4.77 ms and 4.95 ms. Replacing recursive iterator delegation with one backtracking iterator brought the dependent median down from 21.00 ms and 22.00 ms respectively. The eight-job case benefits from the window constraints even when the fixed list is precomputed. Five proofs took 7.70 ms with fixed permutations and roughly 0.004 ms with dependent generation on Node 26.
+
+### Lowering declared constraints
+
+The prototype compiles each distinct window to a bit mask once. Enumeration intersects the window with the unused slots and visits the remaining bits in slot order. It emits the same ordered schedule lists for all 216 workloads. Building a mask anew for each job in each branch used 1,363 domain work units on the three-job proof. Sharing the six distinct masks reduced that to 937, compared with 1,145 for the original dependent iterator. The prepared table has six entries for three slots and 36 for eight.
+
+When the test needs only schedule existence, the prototype factors the workload-level dispatch assertion out of the existential branch. If the assertion holds, it checks whether a bipartite matching assigns a slot to every job. The three-job proof still runs the policy once on each of the 142 workloads. It uses zero whole-schedule evaluations and 759 domain work units, and completes with a 900-unit cap. On both Node versions, the three-job timing medians for all four strategies fell between 4.4 ms and 5.0 ms per 100 proofs.
+
+Matching alone gives a different answer on 58 of the 216 workloads when the assertion also requires job 0 to precede job 1. That relation can be declared and lowered explicitly. Split the slots at a boundary, restrict the first job to slots at or before it, restrict the second to slots after it, and solve each restricted matching. The prototype agrees with explicit enumeration for all 1,944 workload-and-job-pair combinations.
+
+| Eight-job refutation | Bit-mask enumeration, domain work | Matching with declared constraints, domain work |
+| --- | ---: | ---: |
+| Three jobs compete for two late slots | 15,283 | 22 |
+| Valid schedules exist, with the required job order reversed in every one | 455 | 6 |
+
+With a shared cap of 108 units, both enumeration runs exhaust their budget and both lowered searches prove the refutation. Enumeration reaches zero and 26 whole-schedule evaluations respectively before exhaustion. On Node 26, median times for batches of 20 complete refutations fell from 4.74 ms to about 0.01 ms for the two-slot conflict and from 0.22 ms to about 0.008 ms for the precedence test. Node 24 shows the same pattern. Generation work counts domain openings, yielded bindings, slot attempts, matching edge probes, or precedence splits as appropriate. Mask and permutation preparation is outside the timed searches.
+
+A public exact-search API should pass earlier quantified values to the domain and distinguish domain work from predicate evaluations. It can select a solver for declared relations and enumerate for arbitrary callbacks. Moving a workload assertion ahead of the inner search requires an explicit pure guard with existential conjunction semantics. A false guard inside a universal branch has a different meaning when the domain is empty. A solver must preserve witnesses when the result exposes them, and exhaustion must remain inconclusive. Replay must rebuild free domains from the saved prefix. Sampling, independent coverage, and shrinking need their own dependency rules. [Reproduction script](../../scripts/benchmark-dependent-finite.mjs)
+
 ## Reproduction
 
 ```sh
@@ -35,3 +67,5 @@ node --cpu-prof scripts/benchmark-quantified-scheduling.mjs
 ```
 
 To include the seeded comparison, install `fast-check@4.11.0` in a separate directory and pass that directory as the script's first argument. Pass an alternate FluentCheck `dist/index.js` path as the second argument to compare revisions. [Benchmark script](../../scripts/benchmark-quantified-scheduling.mjs)
+
+Run `node --cpu-prof scripts/benchmark-dependent-finite.mjs` after the build to repeat the dependent-domain measurements.
