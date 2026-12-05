@@ -177,9 +177,10 @@ export function getCurrentStatisticsContext(): StatisticsContext | undefined {
 /**
  * Run a callback with a statistics context.
  */
-export function runWithStatisticsContext<T>(
+export function runWithStatisticsContext<T, Args extends unknown[]>(
   context: StatisticsContext,
-  callback: () => T
+  callback: (...args: Args) => T,
+  ...args: Args
 ): T {
-  return statisticsContextStorage.run(context, callback)
+  return statisticsContextStorage.run(context, callback, ...args)
 }

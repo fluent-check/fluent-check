@@ -245,76 +245,30 @@ export abstract class AbstractExplorer<Rec extends {}> implements Explorer<Rec> 
       }
     }
 
-    if (!hasThenNodes) {
-      return (testCase: BoundTestCase<Rec>, evalState: ExplorationState) => {
-        evalState.testsRun += 1
-
-        const runTest = () => {
-          // Evaluate classifications before property evaluation (so discarded tests are still classified)
-          this.evaluateClassifications(testCase, classificationNodes, evalState)
-          try {
-            const unwrapped = this.unwrapTestCase(testCase)
-            const result = property(unwrapped) ? 'passed' : 'failed'
-            // Track pass/fail for confidence calculation
-            if (result === 'passed') {
-              evalState.testsPassed += 1
-            } else {
-              evalState.testsFailed += 1
-            }
-            callProgressCallback(evalState)
-            return result
-          } catch (e) {
-            if (this.isPreconditionFailure(e)) {
-              evalState.skipped += 1
-              callProgressCallback(evalState)
-              return 'skipped'
-            }
-            throw e
-          }
-        }
-
-        if (statisticsContext !== undefined) {
-          statisticsContext.setTestCaseIndex(evalState.testsRun)
-          return runWithStatisticsContext(statisticsContext, runTest)
-        } else {
-          return runTest()
-        }
+    const evaluate: TestCaseEvaluator<Rec> = (testCase, evalState) => {
+      // Classify before evaluation so discarded cases still contribute to coverage.
+      this.evaluateClassifications(testCase, classificationNodes, evalState)
+      try {
+        const passed = hasThenNodes
+          ? this.evaluateScenarioNodes(testCase, nodes)
+          : property(this.unwrapTestCase(testCase))
+        if (passed) evalState.testsPassed += 1
+        else evalState.testsFailed += 1
+        callProgressCallback(evalState)
+        return passed ? 'passed' : 'failed'
+      } catch (error) {
+        if (!this.isPreconditionFailure(error)) throw error
+        evalState.skipped += 1
+        callProgressCallback(evalState)
+        return 'skipped'
       }
     }
 
-    return (testCase: BoundTestCase<Rec>, evalState: ExplorationState) => {
+    return (testCase, evalState) => {
       evalState.testsRun += 1
-
-      const runTest = () => {
-        // Evaluate classifications before scenario evaluation (so discarded tests are still classified)
-        this.evaluateClassifications(testCase, classificationNodes, evalState)
-        try {
-          // Context is already set above, evaluateScenarioNodes will use it
-          const result = this.evaluateScenarioNodes(testCase, nodes) ? 'passed' : 'failed'
-          // Track pass/fail for confidence calculation
-          if (result === 'passed') {
-            evalState.testsPassed += 1
-          } else {
-            evalState.testsFailed += 1
-          }
-          callProgressCallback(evalState)
-          return result
-        } catch (e) {
-          if (this.isPreconditionFailure(e)) {
-            evalState.skipped += 1
-            callProgressCallback(evalState)
-            return 'skipped'
-          }
-          throw e
-        }
-      }
-
-      if (statisticsContext !== undefined) {
-        statisticsContext.setTestCaseIndex(evalState.testsRun)
-        return runWithStatisticsContext(statisticsContext, runTest)
-      } else {
-        return runTest()
-      }
+      if (statisticsContext === undefined) return evaluate(testCase, evalState)
+      statisticsContext.setTestCaseIndex(evalState.testsRun)
+      return runWithStatisticsContext(statisticsContext, evaluate, testCase, evalState)
     }
   }
 

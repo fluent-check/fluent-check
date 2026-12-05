@@ -11,6 +11,21 @@ export function enumerableComponents<A>(arbitraries: Iterable<Arbitrary<A>>): It
   return domains
 }
 
+function closeProductIterators(
+  active: readonly (Iterator<FluentPick<unknown>> | undefined)[],
+  traversalFailed: boolean
+): void {
+  let closeFailure: {error: unknown} | undefined
+  for (let index = active.length - 1; index >= 0; index--) {
+    try {
+      active[index]?.return?.()
+    } catch (error) {
+      closeFailure ??= {error}
+    }
+  }
+  if (!traversalFailed && closeFailure !== undefined) throw closeFailure.error
+}
+
 /** Walk a product in component order, holding only the current path and its iterators. */
 export function enumerateProduct<A>(
   domains: readonly Iterable<FluentPick<unknown>>[],
@@ -20,16 +35,18 @@ export function enumerateProduct<A>(
     *[Symbol.iterator]() {
       const active: (Iterator<FluentPick<unknown>> | undefined)[] = []
       const picks: FluentPick<unknown>[] = []
+      if (domains.length === 0) {
+        yield combine(picks)
+        return
+      }
+
+      const lastDepth = domains.length - 1
       let depth = 0
+      let traversalFailed = false
       try {
         while (depth >= 0) {
           const domain = domains[depth]
-          if (domain === undefined) {
-            yield combine(picks)
-            depth--
-            continue
-          }
-
+          if (domain === undefined) return
           const iterator = active[depth] ??= domain[Symbol.iterator]()
           const next = iterator.next()
           if (next.done === true) {
@@ -39,11 +56,15 @@ export function enumerateProduct<A>(
             depth--
           } else {
             picks[depth] = next.value
-            depth++
+            if (depth === lastDepth) yield combine(picks)
+            else depth++
           }
         }
+      } catch (error) {
+        traversalFailed = true
+        throw error
       } finally {
-        for (let index = active.length - 1; index >= 0; index--) active[index]?.return?.()
+        closeProductIterators(active, traversalFailed)
       }
     }
   }

@@ -139,6 +139,51 @@ describe('Exhaustive exploration', () => {
     expect(closed).to.equal(2)
   })
 
+  it('closes outer product components even when an inner iterator fails during cleanup', () => {
+    const closed: string[] = []
+    class ProductComponent extends fc.Arbitrary<number> {
+      constructor(private readonly name: string) { super() }
+      override size(): ExactSize { return {type: 'exact', value: 1} }
+      override pick() { return {value: 0} }
+      override canGenerate({value}: FluentPick<number>) { return value === 0 }
+      override enumerate() {
+        const {name} = this
+        const close = () => {
+          closed.push(name)
+          if (name === 'inner') throw new Error('Inner iterator failed during cleanup')
+        }
+        return {
+          *[Symbol.iterator]() {
+            try {
+              yield {value: 0}
+            } finally {
+              close()
+            }
+          }
+        }
+      }
+    }
+    const tuple = fc.tuple(new ProductComponent('outer'), new ProductComponent('inner'))
+    const scenario = fc.scenario().config(fc.strategy().withExhaustive())
+      .forall('tuple', tuple).then(() => false)
+    expect(() => scenario.check()).to.throw('Inner iterator failed during cleanup')
+    expect(closed).to.deep.equal(['inner', 'outer'])
+  })
+
+  it('keeps event counts scoped to each evaluation across nested exact checks', () => {
+    const start = fc.scenario().config(fc.strategy().withExhaustive())
+    const inner = start.exists('x', fc.constant(0)).then(() => { fc.event('inner'); return true })
+    const outer = start.forall('x', fc.boolean()).exists('y', fc.boolean()).then(({x, y}) => {
+      fc.event('outer')
+      expect(inner.check().statistics.events).to.deep.equal({inner: 1})
+      fc.event('outer')
+      return x === y
+    })
+    const result = outer.check()
+    expect(result.outcome).to.equal('proven-pass')
+    expect(result.statistics.events).to.deep.equal({outer: 3})
+  })
+
   it('keeps an explicitly declared prototype-named field in both sampled and enumerated records', () => {
     const item = fc.record({['__proto__']: fc.constant(undefined), value: fc.constant(42)})
     const enumerated = item.enumerate()
