@@ -52,7 +52,9 @@ An empty domain now decides its quantified suffix without iterating the precedin
 
 ## 6. Bound rejection sampling and make replay reliable
 
-Exercise filters whose predicates accept every value, sparse values, and no values. Bound construction and generation work on wide and nested domains. A rejection limit should yield a sampling failure or an inconclusive check, and should never be evidence that a domain is empty. Compare generation costs and successful picks at equal seeds. Check that earlier runs on the same composed generator cannot change the result of a later seeded replay.
+Filter construction now starts with ten candidate inputs. Each random pick has a shared limit of 2,048 predicate evaluations across nested filters, and each shrink pick has a limit of 128. A limit produces an unavailable pick. Check-local estimates and boundary observations start from the same initial state on replay. Tests cover wide rejecting filters, filters nested through `map`, seeded replay after another run on the same union, and reentrant checks. [Filter limits](composable-arbitraries.md#filtering)
+
+In the Node 26 CPU profile, the former rejection loop spent most of its time in inverse beta calculations. The profiled median for 25 checks on an impossible `0..2047` filter dropped from 162.4 ms to 1.4 ms. With the same seeds, the half-accepting and 1%-accepting filters each returned 22,400 picks with matching checksums. Median times per 50 samples fell from 2.65 ms to 1.76 ms and from 265.3 ms to 19.5 ms respectively. Each sample asked for 64 picks. [Benchmark](../scripts/benchmark-filter-bounds.mjs)
 
 ## 7. Stop generating when an ordinary check ends
 

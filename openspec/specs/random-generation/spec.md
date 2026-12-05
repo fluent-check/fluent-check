@@ -31,6 +31,11 @@ The system SHALL support seed-based reproducibility.
 - **WHEN** a test completes
 - **THEN** the seed used is available in the result for reproduction
 
+#### Scenario: Replay filtered draws
+- **WHEN** a normal check is rerun with the same strategy, stable generators and callbacks, and the same seed
+- **THEN** earlier checks SHALL NOT change its initial filter estimates or experimental boundary observations
+- **AND** a nested check SHALL preserve the outer check's current state
+
 ### Requirement: Custom Generator Support
 
 The system SHALL provide `withGenerator(builder, seed?)` for using custom PRNGs.

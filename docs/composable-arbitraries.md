@@ -134,6 +134,8 @@ const prime = fc.integer(2, 1000).filter(n => isPrime(n))
 const email = fc.string().filter(s => isValidEmail(s))
 ```
 
+The initial estimate uses up to ten candidate inputs. A random pick can evaluate up to 2,048 filter predicates across the nested generators it calls. A shrink pick allows up to 128. If no valid candidate is available within the limit, `pick()` returns `undefined`. Each check starts from its own copy of the initial estimates so earlier checks do not change seeded replay. `size()` outside a check still reports the accumulated observations.
+
 Tests demonstrate filtering:
 
 ```typescript
@@ -273,4 +275,4 @@ The composable arbitrary system is particularly useful for:
 
 ## Comparison with Other Frameworks
 
-While other property testing frameworks offer data generators, FluentCheck's arbitrary system stands out for its composability, type safety, and extensive API, making it more expressive and powerful for complex testing scenarios. The ability to combine operations like mapping, filtering, and chaining, while maintaining type safety, enables far more sophisticated test data generation than is possible with simpler frameworks. 
+While other property testing frameworks offer data generators, FluentCheck's arbitrary system stands out for its composability, type safety, and extensive API, making it more expressive and powerful for complex testing scenarios. The ability to combine operations like mapping, filtering, and chaining, while maintaining type safety, enables far more sophisticated test data generation than is possible with simpler frameworks.

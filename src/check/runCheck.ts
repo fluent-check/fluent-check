@@ -1,5 +1,5 @@
 import type {Scenario, GivenNode, WhenNode, ThenNode} from '../Scenario.js'
-import {FilteredArbitrary} from '../arbitraries/index.js'
+import {withFilteredSampling} from '../arbitraries/FilteredArbitrary.js'
 import {createExecutableScenario} from '../ExecutableScenario.js'
 import type {CheckOptions, ProgressInfo} from './CheckOptions.js'
 import type {CheckExecutionContext, CheckOutcome} from './index.js'
@@ -470,10 +470,8 @@ export function runCheck<Rec extends {}>(
   executionConfig: ExecutionConfig,
   options?: CheckOptions
 ): FluentResult<Rec> {
-  const previousPatternRecognition = FilteredArbitrary.ENABLE_PATTERN_RECOGNITION
-  FilteredArbitrary.ENABLE_PATTERN_RECOGNITION = executionConfig.strategyFactory?.configuration.patternShrinking ?? false
-
-  try {
+  const patternRecognition = executionConfig.strategyFactory?.configuration.patternShrinking ?? false
+  return withFilteredSampling(patternRecognition, () => {
     const context = prepareCheckExecution(scenario, executionConfig, options)
     const exploration = runExploration(context)
 
@@ -484,7 +482,5 @@ export function runCheck<Rec extends {}>(
 
     context.resultReporter.onComplete(result)
     return result
-  } finally {
-    FilteredArbitrary.ENABLE_PATTERN_RECOGNITION = previousPatternRecognition
-  }
+  })
 }

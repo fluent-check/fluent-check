@@ -56,4 +56,70 @@ describe('Generation tests', () => {
     const arbitrary = fc.array(fc.integer(0, 9).filter(x => x === 8), 2, 2)
     expect(arbitrary.pick(() => 0)).to.equal(undefined)
   })
+
+  it('bounds construction and sampling of a wide rejecting filter', () => {
+    let calls = 0
+    const arbitrary = fc.integer().filter(() => {
+      calls++
+      if (calls > 2058) throw new Error('Filter exceeded its rejection budget')
+      return false
+    })
+    expect(calls).to.equal(10)
+    expect(arbitrary.pick(() => 0)).to.equal(undefined)
+    expect(calls).to.equal(2058)
+
+    const result = fc.scenario().config(fc.strategy().withSampleSize(1))
+      .forall('x', fc.integer().filter(() => false)).then(() => true).check()
+    expect(result).to.include({outcome: 'exhausted', reason: 'no-valid-tests'})
+  })
+
+  it('shares one rejection budget across mapped and nested filters', () => {
+    let innerCalls = 0
+    let outerCalls = 0
+    const inner = fc.integer(0, 2).filter(x => { innerCalls++; return x === 1 })
+    const outer = inner.map(x => x).filter(() => { outerCalls++; return false })
+    innerCalls = 0
+    outerCalls = 0
+    let draw = 0
+    expect(outer.pick(() => (draw++ % 2) / 2)).to.equal(undefined)
+    expect(outerCalls).to.be.greaterThan(0)
+    expect(innerCalls + outerCalls).to.equal(2048)
+  })
+
+  it('replays a filtered union independently of other runs on the same generator', () => {
+    const sparse = fc.integer(0, 200).filter(x => x % 17 === 0)
+    const values: number[] = []
+    const scenario = fc.scenario().config(fc.strategy().withSampleSize(20))
+      .forall('x', fc.union(sparse, fc.constant(-1)))
+      .then(({x}) => { values.push(x); return true })
+    const run = (seed: number) => {
+      values.length = 0
+      scenario.check({seed}).assertSatisfiable()
+      return [...values]
+    }
+
+    const first = run(1)
+    expect(first).to.have.length(20)
+    run(3)
+    expect(run(1)).to.deep.equal(first)
+  })
+
+  it('restores the outer filter sampler after a reentrant check', () => {
+    const shared = fc.integer(0, 100).filter(x => x % 5 === 0)
+    const inner = fc.scenario().config(fc.strategy().withSampleSize(17))
+      .forall('x', shared).then(() => true)
+    let reenter = false
+    const outer = fc.union(shared, fc.constant(-1)).filter(() => {
+      if (reenter) inner.check({seed: 777}).assertSatisfiable()
+      return true
+    })
+    const values: number[] = []
+    const scenario = fc.scenario().config(fc.strategy().withSampleSize(12)).forall('x', outer)
+      .then(({x}) => { values.push(x); return true })
+    scenario.check({seed: 31})
+    const first = values.splice(0)
+    reenter = true
+    scenario.check({seed: 31})
+    expect(values).to.deep.equal(first)
+  })
 })

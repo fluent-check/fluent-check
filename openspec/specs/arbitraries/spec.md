@@ -262,6 +262,12 @@ The system SHALL provide a `filter(predicate)` method to constrain generated val
 - **THEN** the return type SHALL be `EstimatedSizeArbitrary<A>`
 - **AND** calling `.size()` on the result SHALL return `EstimatedSize`
 
+#### Scenario: Bounded rejection sampling
+- **WHEN** a filter rejects repeated random candidates
+- **THEN** its constructor SHALL use at most ten candidates for warmup
+- **AND** a pick SHALL spend at most the configured internal rejection budget shared by nested filters
+- **AND** reaching that limit SHALL produce an unavailable pick
+
 ### Requirement: Chain Transformation
 
 The system SHALL provide a `chain(f)` method for dependent arbitrary generation.

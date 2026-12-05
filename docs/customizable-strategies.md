@@ -101,7 +101,7 @@ fc.scenario()
   .check()
 ```
 
-`FluentResult.seed` records the seed. Pass it to `check({seed})` with the same strategy and generator setup to replay a check. For seeds recorded before the switch to tuple sampling, use `withNestedExploration()` to recover the previous multi-binding sampling schedule.
+`FluentResult.seed` records the seed. Pass it to `check({seed})` with the same strategy and stable generator callbacks to replay a check. Filter estimates start fresh on each check even when the same generator instance is reused. For seeds recorded before the switch to tuple sampling, use `withNestedExploration()` to recover the previous multi-binding sampling schedule.
 
 Checks that contain `exists()` still evaluate bindings in quantifier order. Tuple sampling uses each arbitrary's original picks for shrinking. `withoutReplacement()` deduplicates complete tuples, and `withBias()` prioritizes up to eight corner tuples before random sampling. [Sampling benchmark](roadmap.md#2-improve-sampling-for-ordinary-universal-checks)
 

@@ -63,13 +63,54 @@ function detectPattern(stats: SpatialStatistics): DetectedPattern {
   return {type: 'unknown', confidence: 0}
 }
 
+const MAX_FILTER_DRAWS = 2048
 const MAX_SHRINK_FILTER_DRAWS = 128
 
+interface FilterState {
+  estimate: BetaDistribution
+  spatialStats?: SpatialStatistics
+  triedPreferred?: true
+}
+
+interface FilterDrawBudget { remaining: number }
+
+let checkStates: WeakMap<object, FilterState> | undefined
+let drawBudget: FilterDrawBudget | undefined
+
+/** Checks run synchronously. A nested check gets its own estimates and rejection budget. */
+export function withFilteredSampling<R>(patternRecognition: boolean, check: () => R): R {
+  const previousStates = checkStates
+  const previousBudget = drawBudget
+  const previousPatternRecognition = FilteredArbitrary.ENABLE_PATTERN_RECOGNITION
+  checkStates = new WeakMap()
+  drawBudget = undefined
+  FilteredArbitrary.ENABLE_PATTERN_RECOGNITION = patternRecognition
+  try {
+    return check()
+  } finally {
+    checkStates = previousStates
+    drawBudget = previousBudget
+    FilteredArbitrary.ENABLE_PATTERN_RECOGNITION = previousPatternRecognition
+  }
+}
+
+function withinDrawBudget<R>(limit: number, sample: (budget: FilterDrawBudget) => R): R {
+  if (drawBudget !== undefined) return sample(drawBudget)
+  const budget = {remaining: limit}
+  drawBudget = budget
+  try {
+    return sample(budget)
+  } finally {
+    drawBudget = undefined
+  }
+}
+
 export class FilteredArbitrary<A> extends WrappedArbitrary<A> {
-  sizeEstimation: BetaDistribution
   static ENABLE_CONSTRUCTOR_WARMUP = true
   static ENABLE_PATTERN_RECOGNITION = false
-  private spatialStats: SpatialStatistics | undefined
+  private readonly standalone: FilterState
+  private readonly initialAlpha: number
+  private readonly initialBeta: number
   private preferredCandidate: FluentPick<A> | undefined
 
   /**
@@ -87,8 +128,8 @@ export class FilteredArbitrary<A> extends WrappedArbitrary<A> {
     private readonly fromShrink = false
   ) {
     super(baseArbitrary)
-    // use 1,1 for .mean instead of .mode in point estimation
-    this.sizeEstimation = new BetaDistribution(initialAlpha, initialBeta)
+    const estimate = new BetaDistribution(initialAlpha, initialBeta)
+    this.standalone = {estimate}
 
     // Warm-up with a deterministic seed to prime the estimator
     // This prevents the "Cold Start" problem where size() is called before any sampling
@@ -101,12 +142,31 @@ export class FilteredArbitrary<A> extends WrappedArbitrary<A> {
         return (seed >>> 0) / 4294967296
       }
 
-      // Sample a few times to get a rough initial estimate
-      for (let i = 0; i < WARMUP_SAMPLES; i++) {
-        this.pick(lcg)
-      }
+      withinDrawBudget(MAX_FILTER_DRAWS, budget => {
+        for (let i = 0; i < WARMUP_SAMPLES && budget.remaining > 0; i++) {
+          const pick = this.baseArbitrary.pick(lcg)
+          if (pick === undefined || budget.remaining === 0) break
+          budget.remaining--
+          this.observe(pick, this.standalone)
+        }
+      })
     }
+    this.initialAlpha = estimate.alpha
+    this.initialBeta = estimate.beta
   }
+
+  private state(): FilterState {
+    if (checkStates === undefined) return this.standalone
+    let state = checkStates.get(this)
+    if (state === undefined) {
+      state = {estimate: new BetaDistribution(this.initialAlpha, this.initialBeta)}
+      checkStates.set(this, state)
+    }
+    return state
+  }
+
+  get sizeEstimation(): BetaDistribution { return this.state().estimate }
+  set sizeEstimation(estimate: BetaDistribution) { this.state().estimate = estimate }
 
   override size(): EstimatedSize {
     // TODO: Still not sure if we should use mode or mean for estimating the size (depends on which error we are trying
@@ -120,17 +180,18 @@ export class FilteredArbitrary<A> extends WrappedArbitrary<A> {
     const baseLow = baseSize.type === 'estimated' ? baseSize.credibleInterval[0] : v
     const baseHigh = baseSize.type === 'estimated' ? baseSize.credibleInterval[1] : v
 
-    const rateLow = this.sizeEstimation.inv(lowerCredibleInterval)
+    const estimate = this.sizeEstimation
+    const rateLow = estimate.inv(lowerCredibleInterval)
     // When no failures have been observed (beta === 1), the true acceptance rate could be 1.0.
     // The Beta distribution's quantile function cannot reach 1.0 with finite samples, so we
     // explicitly cap rateHigh at 1.0 to ensure the CI covers the full domain size.
     // See: docs/evidence/warm-start-open-questions.md "Critical Finding: The 10-Sample Warmup Limitation"
-    const rateHigh = this.sizeEstimation.beta === 1
+    const rateHigh = estimate.beta === 1
       ? 1.0
-      : this.sizeEstimation.inv(upperCredibleInterval)
+      : estimate.inv(upperCredibleInterval)
 
     return estimatedSize(
-      this.estimateCount(v),
+      this.estimateCount(v, estimate),
       [
         Math.floor(baseLow * rateLow),
         Math.ceil(baseHigh * rateHigh)
@@ -139,35 +200,42 @@ export class FilteredArbitrary<A> extends WrappedArbitrary<A> {
   }
 
   protected override sampleSizeEstimate(): number {
-    return this.estimateCount(this.baseArbitrary.size().value)
+    return this.estimateCount(this.baseArbitrary.size().value, this.sizeEstimation)
   }
 
-  private estimateCount(baseSize: number): number {
-    return Math.round(baseSize * this.sizeEstimation.mode())
+  private estimateCount(baseSize: number, estimate: BetaDistribution): number {
+    return Math.round(baseSize * estimate.mode())
+  }
+
+  private observe(pick: FluentPick<A>, state: FilterState): boolean {
+    const passes = this.f(pick.value)
+    const count = passes ? 'alpha' : 'beta'
+    state.estimate[count]++
+    if (state !== this.standalone) this.standalone.estimate[count]++
+
+    if (FilteredArbitrary.ENABLE_PATTERN_RECOGNITION && typeof pick.value === 'number') {
+      const stats = state.spatialStats ??= {passingValues: [], failingValues: []}
+      const values = passes ? stats.passingValues : stats.failingValues
+      values.push(pick.value)
+    }
+    return passes
   }
 
   override pick(generator: () => number): FluentPick<A> | undefined {
-    let remaining = MAX_SHRINK_FILTER_DRAWS
-    do {
-      const preferred = this.preferredCandidate
-      if (preferred !== undefined) this.preferredCandidate = undefined
-      const pick = preferred ?? this.baseArbitrary.pick(generator)
-      if (pick === undefined) break
+    return withinDrawBudget(this.fromShrink ? MAX_SHRINK_FILTER_DRAWS : MAX_FILTER_DRAWS, budget => {
+      const state = this.state()
+      while (budget.remaining > 0) {
+        const preferred = state.triedPreferred === true ? undefined : this.preferredCandidate
+        if (preferred !== undefined) state.triedPreferred = true
+        const pick = preferred ?? this.baseArbitrary.pick(generator)
+        if (pick === undefined || budget.remaining === 0) break
 
-      const passes = this.f(pick.value)
-      if (FilteredArbitrary.ENABLE_PATTERN_RECOGNITION && typeof pick.value === 'number') {
-        this.spatialStats ??= {passingValues: [], failingValues: []}
-        const values = passes ? this.spatialStats.passingValues : this.spatialStats.failingValues
-        values.push(pick.value)
+        budget.remaining--
+        if (this.observe(pick, state)) return pick
       }
 
-      if (passes) { this.sizeEstimation.alpha += 1; return pick }
-      this.sizeEstimation.beta += 1
-    } while (this.fromShrink
-      ? --remaining > 0
-      : this.baseArbitrary.size().value * this.sizeEstimation.inv(upperCredibleInterval) >= 1)
-
-    return undefined
+      return undefined
+    })
   }
 
   override cornerCases() { return this.baseArbitrary.cornerCases().filter(a => this.f(a.value)) }
@@ -178,12 +246,13 @@ export class FilteredArbitrary<A> extends WrappedArbitrary<A> {
     const shrunkBase = this.baseArbitrary.shrink(initialValue)
     if (shrunkBase === NoArbitrary) return NoArbitrary
 
-    const prior = FilteredArbitrary.WARM_START_STRATEGY?.(this.sizeEstimation.alpha, this.sizeEstimation.beta)
+    const {estimate, spatialStats} = this.state()
+    const prior = FilteredArbitrary.WARM_START_STRATEGY?.(estimate.alpha, estimate.beta)
     const candidates = new FilteredArbitrary(shrunkBase, this.f, prior?.alpha ?? 2, prior?.beta ?? 1, true)
 
     if (FilteredArbitrary.ENABLE_PATTERN_RECOGNITION &&
-        this.spatialStats !== undefined && this.baseArbitrary instanceof ArbitraryInteger) {
-      const pattern = detectPattern(this.spatialStats)
+        spatialStats !== undefined && this.baseArbitrary instanceof ArbitraryInteger) {
+      const pattern = detectPattern(spatialStats)
       const target = pattern.shrinkTarget
       if (pattern.confidence >= 0.8 && target !== undefined) {
         // The inferred boundary gets one attempt. The original candidate space stays available.
