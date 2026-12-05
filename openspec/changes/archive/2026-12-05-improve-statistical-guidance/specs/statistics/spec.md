@@ -24,3 +24,25 @@ Coverage checking SHALL support opt-in monitoring at a fixed schedule using an e
 - **WHEN** the interval at a planned look establishes that a target is missed or all targets are met
 - **THEN** a monitored check MAY stop and SHALL report the look, draw cap, and adjusted confidence
 - **AND** the intervals SHALL preserve their declared coverage across the planned looks
+
+## MODIFIED Requirements
+
+### Requirement: Fixed-Budget Coverage Inference
+
+By default, the system SHALL verify each declared coverage target using a completed fixed-budget sample of independent universal tuples. A caller MAY opt in to coverage monitoring at planned looks.
+
+#### Scenario: Decide coverage from the interval
+- **WHEN** the exact binomial interval lies wholly at or above the target
+- **THEN** the result SHALL be `met`
+- **WHEN** the interval lies wholly below the target
+- **THEN** the result SHALL be `missed`
+- **OTHERWISE** the result SHALL be `inconclusive`
+
+#### Scenario: No complete sample
+- **WHEN** the default fixed-budget check lacks a complete independent sample for a positive requirement
+- **THEN** the result SHALL be inconclusive
+
+#### Scenario: Coverage indicators
+- **WHEN** a scenario declares labels and multiple coverage targets
+- **THEN** the runner SHALL count each coverage target independently of labels and other target declarations
+- **AND** discarded tuples SHALL remain in the generated coverage denominator
