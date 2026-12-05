@@ -1,8 +1,40 @@
 # FluentCheck improvement roadmap
 
-Make results trustworthy first, improve ordinary property tests, and validate bounded quantified search on a real workload. The first milestones use the behavior observed at `827e1af`. The follow-up milestones review those changes against `1c3cca9` and extend the guarantees where the implementation falls short. The [library comparison](fluentcheck-comparison.md) contains the runnable probes.
+Make bounded quantified testing usable in a production test suite. A developer should be able to install FluentCheck, express a finite `forall().exists()` property, and reproduce a failing case from the result. The allocator and scheduler studies establish what works on small domains and show where domain modeling and search order matter. [Allocator pilot](#3-validate-bounded-quantified-search-on-a-real-workload) · [Scheduler study](research/quantified-scheduling.md)
 
-## 1. Make outcomes and shrinking trustworthy
+## Next milestone
+
+### 1. Ship an installable release and one complete example
+
+CI already tests the tarball in a clean consumer on Node 24 and 26. As of December 5, 2026, GitHub still defaults to `master`, the maintained code is on `main`, and the public npm registry returns HTTP 404 for `fluent-check`. Align the repository's default branch and release tag with the maintained code. Publish the tarball that passed the release workflow. Turn the scheduler study into a short walkthrough covering a proven pass, a refutation with job windows, and an exhausted search. [Repository](https://github.com/fluent-check/fluent-check) · [npm registry](https://registry.npmjs.org/fluent-check) · [Release workflow](actions.md#release-process)
+
+This milestone is complete when a clean project can install the published version by name, type-check it, and run the walkthrough on Node 24 and 26.
+
+## After the release
+
+### 2. Make quantified results easy to inspect and replay
+
+Give consumers typed access to the evidence for each outcome. A concrete counterexample can identify a complete failing assignment. A mixed refutation can identify a leading universal binding whose remaining existential search failed. An exhausted result should explain which limit or unsupported domain stopped the check. Provide a way to replay the deciding branch on the same property and domains while preserving quantifier order, so a user can turn a failure into a regression test. [Current result contract](reporting.md#using-check-as-a-data-api) · [Replay issue](https://github.com/fluent-check/fluent-check/issues/431)
+
+This milestone is complete when a clean TypeScript consumer can handle each of these outcomes without casting partial bindings to a complete input. Tests must independently reproduce a mixed refutation and verify that a replay with insufficient budget reports exhaustion.
+
+### 3. Validate the workflow in a consuming project
+
+Find one real configuration, scheduler, or protocol regression with a finite model and an independent oracle. Have a developer from that project install the release, write the check, and replay a failure. Compare the FluentCheck version with the reference loop or the project's existing property-testing approach at the same evaluation budget. Record setup, proof cost, and how much custom search or reporting code the developer needed. [Study methodology](research/quantified-scheduling.md)
+
+This milestone is complete when the consuming project has a runnable regression and the comparison identifies a concrete benefit or a specific reason to keep the existing approach.
+
+### 4. Extend exact search where the pilot needs it
+
+Use the pilot to choose one extension. Finite filtered domains and domains that depend on an earlier binding are candidates worth testing. Any extension must preserve quantifier order and count work spent finding eligible inputs, including rejections. Verify complete decisions and exhausted runs against an independent oracle before exposing the capability. [Exhaustive generation issue](https://github.com/fluent-check/fluent-check/issues/457)
+
+For performance work within these milestones, profile the affected workload and compare builds at equal evaluation budgets on both supported runtimes. Use the existing benchmark suite to detect changes to ordinary sampling, exact search, shrinking, coverage, and replay. Keep broader stateful testing on the research backlog. Keep shrink prioritization opt-in and use the adversarial filter suite to judge any future Monte Carlo Tree Search experiment. [Runner benchmarks](performance/runner-profile.md) · [Stateful testing issue](https://github.com/fluent-check/fluent-check/issues/527) · [Shrink prioritization study](research/shrink-candidate-prioritization.md#equal-budget-experiment)
+
+## Delivered work and measurements
+
+The initial work made outcomes trustworthy, improved ordinary property tests, and validated bounded quantified search on real workloads. The first milestones use the behavior observed at `827e1af`. The follow-up milestones review those changes against `1c3cca9`. The [library comparison](fluentcheck-comparison.md) contains the runnable probes.
+
+### 1. Make outcomes and shrinking trustworthy
 
 The outcome contract distinguishes counterexamples, witnesses, completed sampled runs, and exhausted searches while retaining `satisfiable` for compatibility. Searching for `1` in `{0, 1}` with one draw forced to `0` yields `exhausted` and fails `assertNotSatisfiable()`. The same regression under `forall().exists()` preserves exhaustion through reporting and coverage. [Outcome proposal](../openspec/changes/archive/2026-12-05-update-fluentresult-outcomes/proposal.md) · [Result contract](reporting.md#using-check-as-a-data-api)
 
@@ -10,7 +42,7 @@ The three-binding CPU benchmark identified unwrap work as the largest cost. Reus
 
 Filtered shrinking now keeps the underlying candidate space open and uses the underlying shrink order. The sparse filter regression shrinks from `80` to `13` with a one-candidate shrink budget and replays from the same seed. In a separate benchmark of `x < 102` on even integers from 0 through 1,000, the CPU profile showed that deduplication repeatedly computed size confidence intervals it never used. With a direct point estimate in that loop, the profiled median for 120 checks fell from 3,074 ms to 888 ms on Node 26. Across seven batches with the same seeds, the runner found `102` in 817 of 840 checks, up from 790, while predicate calls rose from 97,023 to 99,750. [Shrinking findings and design](research/shrink-candidate-prioritization.md)
 
-## 2. Improve sampling for ordinary universal checks
+### 2. Improve sampling for ordinary universal checks
 
 With three inputs and a budget of 1,000, the nested runner evaluated 729 combinations using just nine distinct values for the first input. The default now draws fresh complete tuples for checks with multiple universal bindings. Mixed quantifiers still use nested evaluation, and `withNestedExploration()` makes the previous sampling schedule available for replay. [Sample allocation](../src/strategies/explorer/AbstractExplorer.ts) · [Tuple-sampling implementation](../src/strategies/explorer/TupleSamplingExplorer.ts)
 
@@ -20,7 +52,7 @@ With the generator from milestone 8, the same experiment found the single-input 
 
 Reproduce the comparison with `npm run build`, then `node scripts/benchmark-tuple-sampling.mjs nested` and `node scripts/benchmark-tuple-sampling.mjs tuple`. Pass `--cpu-prof` to Node to collect the profiles. [Benchmark](../scripts/benchmark-tuple-sampling.mjs)
 
-## 3. Validate bounded quantified search on a real workload
+### 3. Validate bounded quantified search on a real workload
 
 `withExhaustive()` now evaluates enumerable domains in quantifier order and distinguishes an exact decision from an exhausted search. It preserves concrete examples and the leading bindings that decide mixed formulas. The test suite compares all 256 Boolean truth tables under each of eight three-binding quantifier orders against independent truth-table reduction. On the passing allocator matrix, the profiled median per 300 checks was 15.5 ms for exact search and 19.8 ms for the nested sampler, with 268,800 evaluations each across seven batches. [Exact search contract](customizable-strategies.md#finite-domain-search)
 
@@ -30,7 +62,7 @@ With the same discovery limit, fast-check 4.11.0 plus manual assignment search f
 
 To reproduce, run `npm run build` and `node --cpu-prof scripts/benchmark-exhaustive-allocator.mjs`. For the comparison, install `fast-check@4.11.0` in a separate directory and pass that directory as the script's first argument.
 
-## 4. Define how confidence and coverage are measured
+### 4. Define how confidence and coverage are measured
 
 Coverage now uses fixed-budget independent draws from the product of the arbitraries' distributions. Each target is met, missed, or inconclusive. The regression with zero hits in 20 trials yields an exact interval of `[0%, 16.84%]` and an inconclusive 10% target. A test sums the binomial probabilities of each decision at the boundary to verify that each tail stays within its 2.5% error allowance. [Coverage and confidence contract](statistical-confidence.md) · [Exact binomial intervals](https://www.itl.nist.gov/div898/software/dataplot/refman2/auxillar/exacbici.htm)
 
@@ -40,7 +72,7 @@ With the generator from milestone 8, the boundary test crossed in 92 of 2,000 ru
 
 On a passing two-binding property with a 20,000-draw cap, both versions evaluated 3,000 cases per check. Streaming draws and precomputing the stopping threshold reduced the profiled median from 662 ms to 91 ms per 100 checks on Node 26. Run `npm run build` and `node --cpu-prof scripts/benchmark-statistical-checks.mjs` to repeat the current measurements. [Calibration and profile harness](../scripts/benchmark-statistical-checks.mjs)
 
-## Release work in parallel
+### Release work in parallel
 
 At the roadmap review on December 5, 2026, `master` was the published default branch, the Node CI workflow targeted `main`, and the public npm registry returned HTTP 404 for `fluent-check`. [Published repository](https://github.com/fluent-check/fluent-check) · [CI workflow](../.github/workflows/node.js.yml) · [npm registry lookup](https://registry.npmjs.org/fluent-check)
 
@@ -48,13 +80,13 @@ CI now covers pushes and pull requests on `main` and `master`. `npm run test:pac
 
 Earlier GitHub coverage runs timed out in the email generator tests. The CPU profile showed that most time went into building and rejecting candidates. Generating the alphabetic suffix directly reduced the profiled median for a 1,000-evaluation email check from 689 ms to 49 ms on Node 26 over seven seeds. Array element draws now use the supplied seed, so replay covers array contents as well as lengths.
 
-## 5. Extend exact search to structured finite inputs
+### 5. Extend exact search to structured finite inputs
 
 At `1c3cca9`, `real(0, 2)` inherited integer enumeration. Exact search proved `Number.isInteger(x)` after visiting `0`, `1`, and `2`, even though sampling could produce `1.5`. Real ranges with distinct endpoints now report an unsupported domain in exact mode. Tuples, records, and unions of explicitly enumerable components now support exact search. Products yield one combination at a time and release their iterators after a decision or a budget stop. Tests check an independent eight-value product, mapped pick provenance, optional fields, and early termination on a product with a trillion combinations. [Exact search contract](customizable-strategies.md#finite-domain-search)
 
 An empty domain now decides its quantified suffix without iterating the preceding domains again. In a profiled run of seven batches of 150 checks over `exists(position).exists(empty)`, prefix generation fell from 4,201,050 values to 1,050 and the median batch time on Node 26 fell from 42.9 ms to 1.4 ms. The check now establishes a refutation instead of exhausting the visit budget. Neither version evaluates the predicate. Run `npm run build` and `node --cpu-prof scripts/benchmark-empty-suffix.mjs` to repeat the measurement. [Benchmark](../scripts/benchmark-empty-suffix.mjs)
 
-## 6. Bound rejection sampling and make replay reliable
+### 6. Bound rejection sampling and make replay reliable
 
 Filter construction now starts with ten candidate inputs. Each random pick has a shared limit of 2,048 predicate evaluations across nested filters, and each shrink pick has a limit of 128. A limit produces an unavailable pick. Check-local estimates and boundary observations start from the same initial state on replay. Tests cover wide rejecting filters, filters nested through `map`, seeded replay after another run on the same union, and reentrant checks. [Filter limits](composable-arbitraries.md#filtering)
 
@@ -62,28 +94,28 @@ In the Node 26 CPU profile, the former rejection loop spent most of its time in 
 
 The generator laws now check the values a shrink actually produces. An exact non-empty domain that produces no value still fails the law. An estimated domain can run out of candidates even when its point estimate is positive, as it does when shrinking `51` through a filter that accepts only values at least `51`.
 
-## 7. Stop generating when an ordinary check ends
+### 7. Stop generating when an ordinary check ends
 
 Ordinary universal checks now draw one input or complete tuple at a time through the standard samplers. They evaluate corner tuples first, deduplicate in draw order when requested, and stop drawing at a counterexample or a strict iteration limit. Custom batch samplers and the nested explorer retain their existing sampling paths. The batch cache separates random, biased, and unique samples. A one-check seed override also leaves the configured seed available for later checks. [Strategy contract](customizable-strategies.md)
 
 Across seven profiled batches of 80 checks with a 5,000-input budget, early failures and three-iteration checks consumed zero random draws after streaming. The eager runner made 8,394,960 draws for each workload. Median batch time fell from 100.9 ms to 1.0 ms for immediate failures and from 80.9 ms to 0.7 ms at the strict cap. On the passing workload, both versions performed 408,240 evaluations and drew 1,219,680 random values, with medians of 26.9 ms and 27.3 ms. Run the benchmark with `npm run build` and `node --cpu-prof scripts/benchmark-streaming-tuples.mjs`. [Benchmark](../scripts/benchmark-streaming-tuples.mjs)
 
-## 8. Cover the full support of wide integer ranges
+### 8. Cover the full support of wide integer ranges
 
 At `81fcb74`, the default seeded generator passed one 32-bit result to `integer()`. Its full safe-integer range needs 54 bits. In a 5,000-draw probe every value had residue 1 modulo `2^22`, and filtering for even integers produced zero valid cases. The default now uses xoshiro128**. Wide picks assemble a candidate from two words and reject values outside the range. Small ranges still take one draw. Tests use exact integer arithmetic to check both endpoints and their neighbors across the 32-, 53-, and 54-bit boundaries. The default sequence for a given seed changes with this version. [Reference generator](https://prng.di.unimi.it/xoshiro128starstar.c) · [Replay contract](customizable-strategies.md#deterministic-runs)
 
 The updated signed range produced 4,995 distinct low-22-bit residues in 5,000 draws. The even filter completed its full budget of 5,000 checks. Across seven profiled batches of 100 checks, each unfiltered workload completed 3.5 million evaluations. On Node 26 the median batch time changed from 133.7 to 141.0 ms for a small range, 129.3 to 149.6 ms for wide non-negative integers, and 133.5 to 144.3 ms for the full signed range. The wide cases spend more time drawing values in exchange for covering the intended domain. Run `npm run build` and `node --cpu-prof scripts/benchmark-wide-integers.mjs` to reproduce the measurement. [Benchmark](../scripts/benchmark-wide-integers.mjs)
 
-## 9. Validate quantified search on a second workload
+### 9. Validate quantified search on a second workload
 
 The scheduler check uses three jobs with release times and deadlines. A matching oracle verified all 216 workloads. FluentCheck and the plain reference loop agreed on the passing deadline policy, the failing input-order policy, and the exact evaluation count. At a 108-evaluation cap, the full tuple domain found the failure in two of three orders. Using only distinct-slot permutations found it in all three orders and cut the full proof from 1,798 to 439 evaluations. The profiled median for 100 complete proofs dropped from 75.9 ms to 17.6 ms, compared with 2.2 ms and 1.1 ms for a plain loop. The benchmark reports replay evidence and the seeded fast-check comparison. [Scheduler experiment](research/quantified-scheduling.md)
 
 Product traversal now closes outer iterators even if cleanup of an inner iterator throws. Regression tests cover that path and verify that nested exact checks keep their event counts separate.
 
-## 10. Measure shrink prioritization under a fixed budget
+### 10. Measure shrink prioritization under a fixed budget
 
 Boundary-first shrinking reached the true minimum more often on both simple threshold fixtures. When the property's failure boundary differed from the filter boundary, ordinary shrinking reached the minimum in 49 of 200 runs, boundary-first in 27, and alternating with reserved ordinary attempts in 31. The heuristic stays opt-in. Tracking extrema removed repeated sorts. On a stress case with a large observation history, the profiled median for 50 candidate constructions fell from 148.8 ms to 4.8 ms. Candidate histories matched across all 3,000 short runs before and after the optimization. [Experiment and benchmark](research/shrink-candidate-prioritization.md#equal-budget-experiment)
 
-## Next milestone
+### 11. Profile and optimize the runner
 
-**Release the verified package.** Confirm the default branch and release tag point to the maintained code. Validate the exact release tarball on Node 24 and 26, then install the published version in a clean project and run a quantified example. [Release workflow](actions.md#release-process)
+Filtered unions now use point estimates to choose a branch, and event and target collectors retain only what their reports need. On Node 26, filtered-union sampling dropped from 235.8 ms to 43.0 ms per measured batch, and retained heap in a 100,000-case event check dropped from 4.0 MB to 1.37 MB. Arrays with built-in integer or mapped elements used about 11% less CPU on both supported runners. A separate replay matched 4,800 complete seeded picks and the subsequent RNG values. [Runner profile](performance/runner-profile.md)

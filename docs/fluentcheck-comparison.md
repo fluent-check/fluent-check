@@ -2,7 +2,7 @@
 
 FluentCheck is a TypeScript property-testing library inspired by fast-check. A test describes a property, such as a sort preserving every element and its duplicates. Composable generators supply inputs. When the runner finds a failure, shrinking searches for a simpler counterexample and the result includes a seed for replay. Use `prop()` for straightforward properties or `scenario()` to name typed inputs and express setup, actions, assertions, and quantifiers. [Fluent API](fluent-api.md) · [Composable generators](composable-arbitraries.md) · [Shrinking](smart-shrinking.md)
 
-FluentCheck's strongest distinction is **bounded quantified testing with replayable witnesses**. `withExhaustive()` decides properties over declared finite domains in quantifier order and reports exhaustion when its budget runs out. The allocator pilot returned both a smaller failure and a feasible assignment. Confidence and coverage checks also have an independent sampling contract. [Finite-domain search](customizable-strategies.md#finite-domain-search) · [Measured results](roadmap.md)
+FluentCheck's strongest distinction is **bounded quantified testing with replayable witnesses**. `withExhaustive()` decides properties over declared finite domains in quantifier order and reports exhaustion when its budget runs out. The allocator pilot returned both a smaller failure and a feasible assignment. Confidence and coverage checks also have an independent sampling contract. [Finite-domain search](customizable-strategies.md#finite-domain-search) · [Measured results](roadmap.md#delivered-work-and-measurements)
 
 ## Where the libraries differ
 
