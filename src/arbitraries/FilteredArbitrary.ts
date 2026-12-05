@@ -5,62 +5,24 @@ import {type Arbitrary, NoArbitrary, WrappedArbitrary} from './internal.js'
 import {estimatedSize, lowerCredibleInterval, upperCredibleInterval} from './util.js'
 import {ArbitraryInteger} from './ArbitraryInteger.js'
 
-export interface SpatialStatistics {
-  passingValues: number[]
+interface BoundaryObservations {
+  passes: number
+  minPass: number
+  maxPass: number
+  minFail: number
+  maxFail: number
   failingValues: number[]
 }
 
-export type PatternType = 'lower_threshold' | 'upper_threshold' | 'range' | 'proportional' | 'unknown'
-
-export interface DetectedPattern {
-  type: PatternType
-  confidence: number
-  shrinkTarget?: number
-}
-
-function detectPattern(stats: SpatialStatistics): DetectedPattern {
-  const {passingValues, failingValues} = stats
-  if (passingValues.length < 5) return {type: 'unknown', confidence: 0}
-
-  const passes = [...passingValues].sort((a, b) => a - b)
-  const fails = [...failingValues].sort((a, b) => a - b)
-
-  const minPass = passes[0]
-  const maxPass = passes.at(-1)
-  const minFail = fails[0]
-  const maxFail = fails.at(-1)
-  if (minPass === undefined || maxPass === undefined || minFail === undefined || maxFail === undefined) {
-    return {type: 'unknown', confidence: 0}
+function suggestBoundary({passes, minPass, maxPass, minFail, maxFail, failingValues}: BoundaryObservations) {
+  if (passes < 5 || failingValues.length === 0) return undefined
+  if (minPass >= maxFail + 1) return minPass
+  if (maxPass <= minFail - 1) return maxPass
+  if (minFail < minPass && maxPass < maxFail &&
+      !failingValues.some(value => value >= minPass && value <= maxPass)) {
+    return minPass
   }
-  const gap = 1
-
-  // 1. Lower Threshold (x > k)
-  if (minPass >= maxFail + gap) {
-    return {type: 'lower_threshold', confidence: 0.9, shrinkTarget: minPass}
-  }
-
-  // 2. Upper Threshold (x < k)
-  if (maxPass <= minFail - gap) {
-    return {type: 'upper_threshold', confidence: 0.9, shrinkTarget: maxPass}
-  }
-
-  // Check for interleaving (Proportional/Range)
-  const rangesOverlap = (minPass < maxFail) && (maxPass > minFail)
-  if (rangesOverlap) {
-    const failsBelow = fails.some(f => f < minPass)
-    const failsAbove = fails.some(f => f > maxPass)
-
-    if (failsBelow && failsAbove) {
-      const failsInsidePassRange = fails.some(f => f >= minPass && f <= maxPass)
-      if (!failsInsidePassRange) {
-        // 3. Range (Inner)
-        return {type: 'range', confidence: 0.8, shrinkTarget: minPass}
-      }
-    }
-    return {type: 'proportional', confidence: 0.7}
-  }
-
-  return {type: 'unknown', confidence: 0}
+  return undefined
 }
 
 const MAX_FILTER_DRAWS = 2048
@@ -68,7 +30,7 @@ const MAX_SHRINK_FILTER_DRAWS = 128
 
 interface FilterState {
   estimate: BetaDistribution
-  spatialStats?: SpatialStatistics
+  boundaryObservations?: BoundaryObservations
   triedPreferred?: true
 }
 
@@ -208,15 +170,26 @@ export class FilteredArbitrary<A> extends WrappedArbitrary<A> {
   }
 
   private observe(pick: FluentPick<A>, state: FilterState): boolean {
-    const passes = this.f(pick.value)
+    const {value} = pick
+    const passes = this.f(value)
     const count = passes ? 'alpha' : 'beta'
     state.estimate[count]++
     if (state !== this.standalone) this.standalone.estimate[count]++
 
-    if (FilteredArbitrary.ENABLE_PATTERN_RECOGNITION && typeof pick.value === 'number') {
-      const stats = state.spatialStats ??= {passingValues: [], failingValues: []}
-      const values = passes ? stats.passingValues : stats.failingValues
-      values.push(pick.value)
+    if (FilteredArbitrary.ENABLE_PATTERN_RECOGNITION && this.baseArbitrary instanceof ArbitraryInteger &&
+        typeof value === 'number' && Number.isFinite(value)) {
+      const stats = state.boundaryObservations ??= {
+        passes: 0, minPass: Infinity, maxPass: -Infinity, minFail: Infinity, maxFail: -Infinity, failingValues: []
+      }
+      if (passes) {
+        stats.passes++
+        stats.minPass = Math.min(stats.minPass, value)
+        stats.maxPass = Math.max(stats.maxPass, value)
+      } else {
+        stats.minFail = Math.min(stats.minFail, value)
+        stats.maxFail = Math.max(stats.maxFail, value)
+        stats.failingValues.push(value)
+      }
     }
     return passes
   }
@@ -246,15 +219,13 @@ export class FilteredArbitrary<A> extends WrappedArbitrary<A> {
     const shrunkBase = this.baseArbitrary.shrink(initialValue)
     if (shrunkBase === NoArbitrary) return NoArbitrary
 
-    const {estimate, spatialStats} = this.state()
+    const {estimate, boundaryObservations} = this.state()
     const prior = FilteredArbitrary.WARM_START_STRATEGY?.(estimate.alpha, estimate.beta)
     const candidates = new FilteredArbitrary(shrunkBase, this.f, prior?.alpha ?? 2, prior?.beta ?? 1, true)
 
-    if (FilteredArbitrary.ENABLE_PATTERN_RECOGNITION &&
-        spatialStats !== undefined && this.baseArbitrary instanceof ArbitraryInteger) {
-      const pattern = detectPattern(spatialStats)
-      const target = pattern.shrinkTarget
-      if (pattern.confidence >= 0.8 && target !== undefined) {
+    if (FilteredArbitrary.ENABLE_PATTERN_RECOGNITION && boundaryObservations !== undefined) {
+      const target = suggestBoundary(boundaryObservations)
+      if (target !== undefined) {
         // The inferred boundary gets one attempt. The original candidate space stays available.
         const preferred = {value: target, original: target} as FluentPick<A>
         if (this.isShrunken(preferred, initialValue) && shrunkBase.canGenerate(preferred)) {

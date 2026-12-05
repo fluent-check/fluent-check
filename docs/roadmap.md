@@ -80,7 +80,10 @@ The scheduler check uses three jobs with release times and deadlines. A matching
 
 Product traversal now closes outer iterators even if cleanup of an inner iterator throws. Regression tests cover that path and verify that nested exact checks keep their event counts separate.
 
-## Next milestones
+## 10. Measure shrink prioritization under a fixed budget
 
-1. **Release the verified package.** Confirm the default branch and release tag point to the maintained code. Validate the exact release tarball on Node 24 and 26, then install the published version in a clean project and run a quantified example. [Release workflow](actions.md#release-process)
-2. **Measure shrink prioritization before expanding it.** Start with a single bounded integer and reserve part of the same budget for ordinary candidates. Use exhaustive minima and adversarial filters to measure improvement and check accepted steps. Keep multi-path Monte Carlo Tree Search experimental until this simpler prioritization produces a repeatable gain. [Experiment design](research/shrink-candidate-prioritization.md#a-viable-search-design)
+Boundary-first shrinking reached the true minimum more often on both simple threshold fixtures. When the property's failure boundary differed from the filter boundary, ordinary shrinking reached the minimum in 49 of 200 runs, boundary-first in 27, and alternating with reserved ordinary attempts in 31. The heuristic stays opt-in. Tracking extrema removed repeated sorts. On a stress case with a large observation history, the profiled median for 50 candidate constructions fell from 148.8 ms to 4.8 ms. Candidate histories matched across all 3,000 short runs before and after the optimization. [Experiment and benchmark](research/shrink-candidate-prioritization.md#equal-budget-experiment)
+
+## Next milestone
+
+**Release the verified package.** Confirm the default branch and release tag point to the maintained code. Validate the exact release tarball on Node 24 and 26, then install the published version in a clean project and run a quantified example. [Release workflow](actions.md#release-process)

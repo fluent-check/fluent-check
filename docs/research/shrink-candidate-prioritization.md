@@ -24,3 +24,21 @@ For the synthetic `x > 50` benchmark, fixed weights reached `51` in 57 of 100 tr
 3. **Make the stopping condition explicit.** At a budget limit, return the best verified counterexample found and record the reason for stopping. On a finite ordered domain, a minimum can be certified by exhausting every strictly smaller eligible value, or by an independent proof that the search can safely skip the remaining values. A run of rejected samples, including all available corner cases, supplies evidence for search prioritization.
 
 For a first experiment, use one bounded integer input and one incumbent. Compare the ordinary shrinker with the same shrinker plus prioritized candidates, using identical starting counterexamples, seeds, and predicate-evaluation budgets. Exercise positive and negative thresholds, sparse and disjoint filters, and cases where an admissible input passes the property. Use exhaustive enumeration as an oracle on small domains. Measure evaluations to the first strict improvement, size of the final counterexample, and whether any accepted step violated the filter, integer ordering, or original failure. Count rejections inside the filter and report setup separately. Show a repeatable improvement on these checks before trying a multi-path search.
+
+## Equal-budget experiment
+
+The harness starts from the same failing value in each mode and uses the library's shrink candidate sources. An exhaustive scan of the original bounded integer domain supplies the true minimum. The harness tests up to eight candidates per run. It rechecks generator membership, strictly smaller magnitude, and the property before retaining any candidate. The reserved variant tries the ordinary source first and alternates sources when they produce candidates. Setup calls, rejections inside the generator, property evaluations, and evaluations to the first improvement are counted separately.
+
+| Fixture | Minimum | Ordinary | Boundary first | Reserve ordinary |
+| --- | ---: | ---: | ---: | ---: |
+| Positive threshold | 50 | 158 | 174 | 175 |
+| Negative threshold | -50 | 151 | 177 | 176 |
+| Disjoint filter | 1 | 200 | 200 | 200 |
+| Property excludes the filter boundary | 67 | 49 | 27 | 31 |
+| Sparse pair | 13 | 180 | 180 | 180 |
+
+The counts are runs that reached the true minimum out of 200 seeds per fixture and mode. Prioritization reduced property evaluations from 783 to 269 on the positive threshold and from 821 to 275 on the negative threshold. When the filter accepted `50` and the property failed only from `67`, trying the filter boundary first delayed the first improvement from 1.77 to 2.77 evaluations on average. Reserving ordinary attempts brought that to 2.21. On the sparse pair, all modes spent 495,332 filter calls preparing their observations and reached the same outcomes. These results support keeping the heuristic opt-in. The study exercises the production candidate sources in an instrumented single-input loop.
+
+Boundary inference now tracks extrema as observations arrive. The shrinker can recognize a threshold from those extrema and scans rejections only when checking an enclosed range. In the long-history stress test of 12,000 accepted draws, the profiled median for 50 candidate constructions fell from 148.8 ms to 4.8 ms on Node 26. The setup times were 2.29 ms and 2.42 ms. The CPU profile attributed the old cost to repeatedly sorting the observations. The candidate histories and work counts matched before and after the change in all 3,000 short runs.
+
+Run `npm run build` and `node --cpu-prof scripts/benchmark-shrink-prioritization.mjs` to reproduce the test. The script accepts another built `dist/` directory as its first argument and prints a digest of the candidate histories for each fixture and mode. [Benchmark](../../scripts/benchmark-shrink-prioritization.mjs)

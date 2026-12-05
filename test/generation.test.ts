@@ -1,6 +1,7 @@
 import * as fc from '../src/index'
 import {it, beforeEach} from 'mocha'
 import {expect} from 'chai'
+import {withFilteredSampling} from '../src/arbitraries/FilteredArbitrary.js'
 import {FluentRandomGenerator} from '../src/arbitraries/types.js'
 
 describe('Generation tests', () => {
@@ -174,6 +175,38 @@ describe('Generation tests', () => {
     expect(outer.pick(() => (draw++ % 2) / 2)).to.equal(undefined)
     expect(outerCalls).to.be.greaterThan(0)
     expect(innerCalls + outerCalls).to.equal(2048)
+  })
+
+  it('prioritizes observed boundaries and keeps regular picks available after the suggestion', () => {
+    const fixtures = [
+      {filter: (x: number) => x >= 50, values: [10, 50, 57, 64, 73, 89], initial: 90, preferred: 50},
+      {filter: (x: number) => x <= -50, values: [-10, -50, -57, -64, -73, -89], initial: -90, preferred: -50},
+      {filter: (x: number) => x >= 20 && x <= 80, values: [10, 90, 20, 21, 30, 55, 70], initial: 75, preferred: 20}
+    ]
+    for (const {filter, values, initial, preferred} of fixtures) {
+      withFilteredSampling(true, () => {
+        const input = fc.integer(-100, 100).filter(filter)
+        const draws = values.map(value => (value + 100.5) / 201)
+        for (let i = 0; i < 5; i++) input.pick(() => draws.shift() ?? 0)
+        expect(draws).to.be.empty
+
+        const candidates = input.shrink({value: initial})
+        expect(candidates.pick(() => 0.99)?.value).to.equal(preferred)
+        let drawsUsed = 0
+        const regular = candidates.pick(() => initial < 0 && drawsUsed++ > 0 ? 0.01 : 0.99)?.value
+        expect(regular).to.be.a('number').and.not.equal(preferred)
+      })
+    }
+  })
+
+  it('falls back when an observed rejection lies inside the accepted range', () => {
+    withFilteredSampling(true, () => {
+      const input = fc.integer(-100, 100).filter(x => x >= 20 && x <= 80 && x !== 45)
+      const draws = [10, 90, 45, 20, 21, 30, 55, 70].map(value => (value + 100.5) / 201)
+      for (let i = 0; i < 5; i++) input.pick(() => draws.shift() ?? 0)
+      expect(draws).to.be.empty
+      expect(input.shrink({value: 75}).pick(() => 0.99)?.value).to.equal(74)
+    })
   })
 
   it('replays a filtered union independently of other runs on the same generator', () => {
