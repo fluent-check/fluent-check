@@ -688,7 +688,8 @@ For more details on each feature, check out our detailed documentation:
 
 FluentCheck includes profiling tools and performance documentation for contributors:
 
-- [Performance Baseline Report](docs/performance/baseline-report.md) - Executive summary and optimization roadmap
+- [Runner Performance](docs/performance/runner-profile.md)
+- [Historical Performance Baseline](docs/performance/baseline-report.md)
 - [CPU Profile Analysis](docs/performance/cpu-profile.md) - Detailed CPU profiling methodology and findings
 - [Memory Profile Analysis](docs/performance/memory-profile.md) - Heap and GC analysis
 

@@ -2,7 +2,7 @@ import {Arbitrary} from './internal.js'
 import {enumerableComponents} from './enumeration.js'
 import type {FluentPick, NonEmptyArray} from './types.js'
 import type {HashFunction, EqualsFunction} from './Arbitrary.js'
-import {combineArbitrarySizes} from './util.js'
+import {combineArbitrarySizes, getPointSize, pointSize} from './util.js'
 import * as fc from './index.js'
 import {assertInBounds} from '../util/assertions.js'
 
@@ -30,18 +30,26 @@ export class ArbitraryComposite<A> extends Arbitrary<A> {
     return combineArbitrarySizes(this.arbitraries, 'sum')
   }
 
+  override [pointSize](): number {
+    if (this.size !== ArbitraryComposite.prototype.size) return super[pointSize]()
+    let total = 0
+    for (const arbitrary of this.arbitraries) total += getPointSize(arbitrary)
+    return total
+  }
+
   override pick(generator: () => number) {
     // Fail fast: composite arbitraries must have at least one component
     if (this.arbitraries.length === 0) {
       throw new Error('Cannot pick from empty composite arbitrary')
     }
 
-    const weights = this.arbitraries.reduce(
-      (acc, a) => { acc.push((acc.at(-1) ?? 0) + a.size().value); return acc },
-      new Array<number>()
-    )
-    const lastWeight = weights.at(-1) ?? 0
-    const picked = Math.floor(generator() * lastWeight)
+    const weights: number[] = []
+    let total = 0
+    for (const arbitrary of this.arbitraries) {
+      total += getPointSize(arbitrary)
+      weights.push(total)
+    }
+    const picked = Math.floor(generator() * total)
     const index = weights.findIndex(s => s > picked)
 
     const selectedIndex = index >= 0 ? index : this.arbitraries.length - 1

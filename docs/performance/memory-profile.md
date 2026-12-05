@@ -1,5 +1,7 @@
 # Memory Profile Analysis
 
+This is the historical full-suite heap profile. The latest event-reporting measurements record retained heap during a running property check. [Runner performance](runner-profile.md)
+
 This document provides detailed analysis of memory profiling results for FluentCheck.
 
 ## Heap Profile Summary

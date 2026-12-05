@@ -1,6 +1,6 @@
 import type {FluentPick, XOR} from './types.js'
 import {Arbitrary} from './internal.js'
-import {estimatedSize, stringify} from './util.js'
+import {estimatedSize, getPointSize, pointSize, stringify} from './util.js'
 
 export class MappedArbitrary<A, B> extends Arbitrary<B> {
   private readonly distinctnessFactor: number
@@ -81,6 +81,12 @@ export class MappedArbitrary<A, B> extends Arbitrary<B> {
         Math.round(baseSize.credibleInterval[1] * this.distinctnessFactor)
       ]
     )
+  }
+
+  override [pointSize](): number {
+    if (this.size !== MappedArbitrary.prototype.size) return super[pointSize]()
+    const baseSize = getPointSize(this.baseArbitrary)
+    return this.distinctnessFactor === 1.0 ? baseSize : Math.round(baseSize * this.distinctnessFactor)
   }
 
   override cornerCases(): FluentPick<B>[] {

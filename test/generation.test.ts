@@ -133,6 +133,60 @@ describe('Generation tests', () => {
     expect(arbitrary.sample(12, prng(1))).not.to.deep.equal(arbitrary.sample(12, prng(2)))
   })
 
+  it('uses an element arbitrary batch override and preserves array pick provenance', () => {
+    class BatchOnly extends fc.Arbitrary<number> {
+      override size() { return {type: 'exact' as const, value: 1} }
+      override pick(): never { throw new Error('Expected batch sampling') }
+      override canGenerate() { return true }
+      override sample(sampleSize = 10) {
+        return Array.from({length: sampleSize}, (_, i) => ({value: i, original: String(i)}))
+      }
+    }
+
+    expect(fc.array(new BatchOnly(), 2, 2).pick(() => 0)).to.deep.equal({value: [0, 1], original: ['0', '1']})
+
+    const input = fc.array(fc.integer(0, 9).map(x => x + 10), 2, 2)
+    const draws = [0, 0.24, 0.85]
+    expect(input.pick(() => draws.shift() ?? 0)).to.deep.equal({value: [12, 18], original: [2, 8]})
+    expect(draws).to.be.empty
+  })
+
+  it('keeps the batch path for custom element pick methods', () => {
+    class ReusesPick extends fc.Arbitrary<number> {
+      private readonly current = {value: 0}
+      override size() { return {type: 'exact' as const, value: 2} }
+      override canGenerate() { return true }
+      override pick() {
+        this.current.value++
+        return this.current
+      }
+    }
+    expect(fc.array(new ReusesPick(), 2, 2).pick(() => 0)).to.deep.equal({value: [2, 2], original: [2, 2]})
+  })
+
+  it('selects union branches using the current point estimate through filters and maps', () => {
+    const branches = () => [
+      fc.integer(0, 100).filter(x => x % 3 === 0).map(x => x + 1),
+      fc.integer(120, 200).filter(x => x % 2 === 0)
+    ] as const
+    const expected = branches()
+    const arbitrary = fc.union(...branches())
+    const source = prng(42)
+    const reference = prng(42)
+    for (let i = 0; i < 80; i++) {
+      const first = expected[0].size().value
+      const total = first + expected[1].size().value
+      const index = Math.floor(reference() * total) < first ? 0 : 1
+      expect(arbitrary.pick(source)).to.deep.equal(expected[index].pick(reference))
+    }
+  })
+
+  it('respects a custom size on a union component', () => {
+    const filtered = fc.integer(1, 10).filter(() => true)
+    filtered.size = () => ({type: 'estimated', value: 0, credibleInterval: [0, 0]})
+    expect(fc.union(filtered, fc.constant(99)).pick(() => 0)?.value).to.equal(99)
+  })
+
   it('does not replace the configured seed with a one-check override', () => {
     const strategy = fc.strategy().withSampleSize(1).withRandomGenerator(prng, 17)
     const scenario = fc.scenario().config(strategy).forall('x', fc.integer(0, 100)).then(() => false)

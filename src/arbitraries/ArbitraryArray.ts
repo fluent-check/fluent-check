@@ -1,7 +1,7 @@
 import type {FluentPick} from './types.js'
 import type {HashFunction, EqualsFunction} from './Arbitrary.js'
 import {mapArbitrarySize, exactSize, shrinkBounds, FNV_OFFSET_BASIS, mix} from './util.js'
-import {Arbitrary} from './internal.js'
+import {Arbitrary, ArbitraryInteger, MappedArbitrary} from './internal.js'
 import * as fc from './index.js'
 
 export class ArbitraryArray<A> extends Arbitrary<A[]> {
@@ -22,16 +22,32 @@ export class ArbitraryArray<A> extends Arbitrary<A[]> {
 
   override pick(generator: () => number): FluentPick<A[]> | undefined {
     const size = Math.floor(generator() * (this.max - this.min + 1)) + this.min
-    const fpa = this.arbitrary.sample(size, generator)
-    if (fpa.length !== size) return undefined
+    const element = this.arbitrary
+    const sample = element.sample
+    // These built-in pick methods return a fresh record on every draw.
+    const freshPick = element.pick === ArbitraryInteger.prototype.pick ||
+      (element instanceof MappedArbitrary && element.pick === MappedArbitrary.prototype.pick &&
+        element.mapFluentPick === MappedArbitrary.prototype.mapFluentPick)
+    if (!freshPick || sample !== Arbitrary.prototype.sample || !Number.isInteger(size) || size < 0) {
+      const picks = sample.call(element, size, generator)
+      if (picks.length !== size) return undefined
 
-    const value = fpa.map(v => v.value)
-    const original = fpa.map(v => v.original)
-
-    return {
-      value,
-      original: original.every(o => o === undefined) ? value : original
+      const value = picks.map(v => v.value)
+      const original = picks.map(v => v.original)
+      return {value, original: original.every(v => v === undefined) ? value : original}
     }
+
+    const value: A[] = []
+    const original: unknown[] = []
+    let hasOriginal = false
+    for (let index = 0; index < size; index++) {
+      const pick = element.pick(generator)
+      if (pick === undefined) return undefined
+      value.push(pick.value)
+      original.push(pick.original)
+      hasOriginal ||= pick.original !== undefined
+    }
+    return {value, original: hasOriginal ? original : value}
   }
 
   override shrink(initial: FluentPick<A[]>): Arbitrary<A[]> {

@@ -95,6 +95,13 @@ export const doubleToHash = (d: number): number => {
 // Size Utilities
 // ============================================================================
 
+/** Internal access to the same point estimate as `size().value`, without its interval. */
+export const pointSize = Symbol('pointSize')
+
+export function getPointSize(arbitrary: {size(): ArbitrarySize; [pointSize]?(): number}): number {
+  return arbitrary[pointSize]?.() ?? arbitrary.size().value
+}
+
 /** Factory function for creating exact size values */
 export const exactSize = (value: number): ExactSize => ({type: 'exact', value})
 

@@ -4,6 +4,7 @@ import {expect} from 'chai'
 import {
   Verbosity, FluentReporter, type LogEntry
 } from '../src/index'
+import {StatisticsContext} from '../src/statistics/collectors/StatisticsContext.js'
 import {
   detailedScenario,
   basicScenario,
@@ -95,6 +96,17 @@ describe('Detailed Statistics', () => {
   })
 
   describe('fc.event()', () => {
+    it('deduplicates events when case indices are repeated or visited out of order', () => {
+      const context = new StatisticsContext()
+      for (const index of [10, 12, 14, 10, 11, 12, 14, 9, 13, 14, 9, 10.5, 10.5]) {
+        context.recordEvent('seen', index)
+      }
+      expect(context.getEventCounts()).to.deep.equal({seen: 7})
+      context.reset()
+      context.recordEvent('seen', 14)
+      expect(context.getEventCounts()).to.deep.equal({seen: 1})
+    })
+
     it('should track events and calculate percentages', () => {
       const result = basicScenario()
         .forall('x', fc.integer(-50, 50))
@@ -178,6 +190,19 @@ describe('Detailed Statistics', () => {
   })
 
   describe('fc.target()', () => {
+    it('aggregates multiple observations independently for each target', () => {
+      const result = basicScenario(2).forall('x', fc.constant(0)).then(() => {
+        fc.target(-6, 'negative')
+        fc.target(-2, 'negative')
+        fc.target(5, 'positive')
+        return true
+      }).check()
+      expect(result.statistics.targets).to.deep.equal({
+        negative: {best: -2, observations: 4, mean: -4},
+        positive: {best: 5, observations: 2, mean: 5}
+      })
+    })
+
     it('should track target observations with statistics', () => {
       const result = basicScenario()
         .forall('x', fc.integer(0, 100))

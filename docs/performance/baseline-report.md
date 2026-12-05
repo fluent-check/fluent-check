@@ -1,5 +1,7 @@
 # Performance Baseline Report
 
+This report records a historical full-suite profile. The sample was dominated by startup and module loading. Use the current workload profiles for steady-state comparisons. [Runner performance](runner-profile.md)
+
 **Date**: November 2024  
 **Node.js Version**: v22+ (CI: 22.x/24.x; `package.json` `engines.node`: >=24)  
 **Test Suite**: 309 tests  
@@ -7,7 +9,7 @@
 
 ## Executive Summary
 
-FluentCheck demonstrates excellent performance characteristics with no significant CPU or memory bottlenecks. The test suite completes efficiently with minimal garbage collection overhead.
+The historical run primarily measured startup. Its CPU sample was too short to establish steady-state library costs.
 
 ### Key Findings
 
@@ -38,7 +40,7 @@ Most CPU time is consumed by:
 3. Path normalization (Node.js internals)
 4. File system operations (reading test files)
 
-**Key Observation**: No FluentCheck library functions appear in the top CPU consumers, indicating the library itself is highly efficient.
+FluentCheck functions did not register in this short sample.
 
 ### Slowest Tests
 
@@ -86,7 +88,7 @@ The library demonstrates good memory hygiene:
 
 ## Identified Optimization Opportunities
 
-Given the excellent baseline performance, optimization priorities should focus on:
+The initial investigation identified these areas for dedicated workload profiles.
 
 ### 1. Startup Time Reduction (Low Priority)
 - **Impact**: ~50% of measured time is module loading
@@ -124,13 +126,6 @@ Given the excellent baseline performance, optimization priorities should focus o
   - [#418](https://github.com/fluent-check/fluent-check/issues/418) - Add confidence-based termination
 
 ## Recommendations
-
-### No Immediate Optimizations Required
-
-The profiling data suggests FluentCheck is already well-optimized for typical use cases. The library:
-- Generates values efficiently with minimal allocations
-- Shrinks counterexamples without excessive memory use
-- Completes 309 property tests in under 10 seconds
 
 ### Future Profiling Cadence
 

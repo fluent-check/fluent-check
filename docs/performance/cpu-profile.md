@@ -1,6 +1,6 @@
 # CPU Profile Analysis
 
-This document provides detailed analysis of CPU profiling results for FluentCheck.
+This document records the historical full-suite startup profile. The current runner profile covers warmed workloads with separate CPU captures and timing runs. [Runner performance](runner-profile.md)
 
 ## Profile Summary
 
@@ -42,7 +42,7 @@ Based on V8 CPU profiler output (125 ticks sampled):
 | realpathSync (node:fs) | 1 | File resolution |
 | assert | 1 | Validation |
 
-**Key Observation**: No FluentCheck library functions appear in the JavaScript hot path. This indicates the library code is highly optimized and well below the profiler's sampling threshold.
+FluentCheck functions did not register in this short sample.
 
 ## Flame Graph Analysis
 
@@ -64,10 +64,7 @@ The flame graph generated for this baseline revealed:
 
 ### Narrow Sections (Potential Hotspots)
 
-No significant narrow sections were found in library code, indicating:
-- Efficient arbitrary generation
-- No tight loops or recursive bottlenecks
-- Good algorithmic complexity
+No library hotspots registered in this startup sample. The dedicated runner profiles provide evidence about generation and traversal.
 
 ## Function-Level Analysis
 
@@ -79,7 +76,7 @@ None of the following FluentCheck functions appeared in the profile:
 - `FluentStrategy` methods - Test orchestration
 - `statistics.ts` functions - Statistical calculations
 
-This is positive news - it means these functions execute quickly enough that they don't register in the sampled profile.
+These functions need longer, workload-specific captures to measure their cost.
 
 ### Test Framework Overhead
 
@@ -94,9 +91,9 @@ These are one-time startup costs and don't affect test execution.
 
 ### For Library Maintainers
 
-1. **Current state is optimal** - No obvious CPU hotspots
-2. **Monitor in CI** - Track test execution time for regressions
-3. **Micro-benchmark specific operations** - If users report slowness
+1. Use the runner workloads to measure steady-state CPU costs.
+2. Track test execution time in CI to catch suite regressions.
+3. Profile a focused workload when a specific operation slows down.
 
 ### For Users
 
@@ -122,15 +119,4 @@ open profiles/flamegraph_*/index.html
 
 ## Historical Comparison
 
-This is the initial baseline. Future profiles should be compared against these metrics:
-
-| Metric | Baseline | Target |
-|--------|----------|--------|
-| Total ticks | 125 | ≤150 |
-| JS percentage | 5.6% | ≤10% |
-| GC percentage | 0.8% | ≤2% |
-
-If future profiles show significant deviation, investigate:
-1. New dependencies adding overhead
-2. Algorithm changes affecting complexity
-3. Memory pressure causing GC spikes
+The historical capture contained 125 ticks, with 5.6% in JavaScript and 0.8% in GC. Compare warmed builds on the same workload and check the work performed before interpreting timing changes. [Runner workloads](runner-profile.md)

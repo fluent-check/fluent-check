@@ -1,6 +1,6 @@
 import type {ArbitrarySize, FluentPick, SamplingOptions, ShrinkIterator, ShrinkIteratorOptions, XOR} from './types.js'
 import {ChainedArbitrary, FilteredArbitrary, MappedArbitrary, NoArbitrary} from './internal.js'
-import {stringify, stringToHash} from './util.js'
+import {pointSize, stringify, stringToHash} from './util.js'
 
 /**
  * Type for hash function returned by hashCode().
@@ -21,6 +21,8 @@ export abstract class Arbitrary<A> {
    * The returned size can be exact or an estimation.
    */
   abstract size(): ArbitrarySize
+
+  [pointSize](): number { return this.size().value }
 
   /**
    * Generates a random element. This operation is stateless.
@@ -214,7 +216,7 @@ export abstract class Arbitrary<A> {
   }
 
   protected sampleSizeEstimate(): number {
-    return this.size().value
+    return this[pointSize]()
   }
 
   /**

@@ -2,7 +2,35 @@ import {AsyncLocalStorage} from 'node:async_hooks'
 import type {ArbitraryStatistics, TargetStatistics, Verbosity, LogLevel, LogEntry, Logger} from '../types.js'
 import {Verbosity as VerbosityEnum} from '../types.js'
 import {ArbitraryStatisticsCollector} from './ArbitraryStatisticsCollector.js'
-import {DistributionTracker} from '../streaming/DistributionTracker.js'
+
+/** Store consecutive case indices as a range, and keep other observations in a set. */
+class EventCases {
+  private first = Infinity
+  private last = -Infinity
+  private other?: Set<number>
+
+  add(index: number): void {
+    if (Number.isSafeInteger(index)) {
+      if (index >= this.first && index <= this.last) return
+      if (this.first === Infinity) {
+        this.first = index
+        this.last = index
+        return
+      }
+      if (index === this.last + 1) {
+        this.last = index
+        this.other?.delete(index)
+        return
+      }
+    }
+    (this.other ??= new Set<number>()).add(index)
+  }
+
+  count(): number {
+    const consecutive = this.first === Infinity ? 0 : this.last - this.first + 1
+    return consecutive + (this.other?.size ?? 0)
+  }
+}
 
 /**
  * Context for collecting detailed statistics during test execution.
@@ -16,8 +44,8 @@ export class StatisticsContext {
   ) {}
 
   private readonly arbitraryCollectors = new Map<string, ArbitraryStatisticsCollector>()
-  private readonly eventCounts = new Map<string, Set<number>>() // Set of test case indices per event
-  private readonly targetTrackers = new Map<string, DistributionTracker>()
+  private readonly eventCounts = new Map<string, EventCases>()
+  private readonly targets = new Map<string, TargetStatistics>()
   private currentTestCaseIndex = 0
 
   /**
@@ -38,7 +66,7 @@ export class StatisticsContext {
   recordEvent(name: string, testCaseIndex: number, payload?: unknown): void {
     let testCases = this.eventCounts.get(name)
     if (testCases === undefined) {
-      testCases = new Set<number>()
+      testCases = new EventCases()
       this.eventCounts.set(name, testCases)
     }
     testCases.add(testCaseIndex)
@@ -52,12 +80,14 @@ export class StatisticsContext {
    * Record a target observation.
    */
   recordTarget(label: string, observation: number): void {
-    let tracker = this.targetTrackers.get(label)
-    if (tracker === undefined) {
-      tracker = new DistributionTracker()
-      this.targetTrackers.set(label, tracker)
+    let target = this.targets.get(label)
+    if (target === undefined) {
+      target = {best: observation, observations: 0, mean: 0}
+      this.targets.set(label, target)
     }
-    tracker.add(observation)
+    if (observation > target.best) target.best = observation
+    target.observations++
+    target.mean += (observation - target.mean) / target.observations
   }
 
   /**
@@ -88,7 +118,7 @@ export class StatisticsContext {
   getEventCounts(): Record<string, number> {
     const counts: Record<string, number> = {}
     for (const [name, testCases] of this.eventCounts.entries()) {
-      counts[name] = testCases.size
+      counts[name] = testCases.count()
     }
     return counts
   }
@@ -98,14 +128,7 @@ export class StatisticsContext {
    */
   getTargetStatistics(): Record<string, TargetStatistics> {
     const stats: Record<string, TargetStatistics> = {}
-    for (const [label, tracker] of this.targetTrackers.entries()) {
-      const distStats = tracker.getStatistics()
-      stats[label] = {
-        best: distStats.max,
-        observations: distStats.count,
-        mean: distStats.mean
-      }
-    }
+    for (const [label, target] of this.targets) stats[label] = {...target}
     return stats
   }
 
@@ -127,7 +150,7 @@ export class StatisticsContext {
   reset(): void {
     this.arbitraryCollectors.clear()
     this.eventCounts.clear()
-    this.targetTrackers.clear()
+    this.targets.clear()
     this.currentTestCaseIndex = 0
   }
 
@@ -174,13 +197,5 @@ export function getCurrentStatisticsContext(): StatisticsContext | undefined {
   return statisticsContextStorage.getStore()
 }
 
-/**
- * Run a callback with a statistics context.
- */
-export function runWithStatisticsContext<T, Args extends unknown[]>(
-  context: StatisticsContext,
-  callback: (...args: Args) => T,
-  ...args: Args
-): T {
-  return statisticsContextStorage.run(context, callback, ...args)
-}
+/** Run a callback with a statistics context. */
+export const runWithStatisticsContext = statisticsContextStorage.run.bind(statisticsContextStorage)

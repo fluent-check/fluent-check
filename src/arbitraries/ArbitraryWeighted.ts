@@ -1,7 +1,7 @@
 import {Arbitrary} from './internal.js'
 import type {FluentPick, NonEmptyArray} from './types.js'
 import type {HashFunction, EqualsFunction} from './Arbitrary.js'
-import {combineArbitrarySizes} from './util.js'
+import {combineArbitrarySizes, getPointSize, pointSize} from './util.js'
 import * as fc from './index.js'
 import {assertInBounds} from '../util/assertions.js'
 
@@ -61,11 +61,22 @@ export class ArbitraryWeighted<A> extends Arbitrary<A> {
     return combineArbitrarySizes(arbitraries, 'sum')
   }
 
+  override [pointSize](): number {
+    if (this.size !== ArbitraryWeighted.prototype.size) return super[pointSize]()
+    let total = 0
+    for (const entry of this.entries) total += getPointSize(entry[1])
+    return total
+  }
+
   override pick(generator: () => number): FluentPick<A> | undefined {
     const picked = generator() * this.totalWeight
-    const index = this.cumulativeWeights.findIndex(w => w > picked)
-
-    const selectedIndex = index >= 0 ? index : this.entries.length - 1
+    let selectedIndex = this.entries.length - 1
+    for (let index = 0; index < this.cumulativeWeights.length; index++) {
+      if ((this.cumulativeWeights[index] ?? 0) > picked) {
+        selectedIndex = index
+        break
+      }
+    }
     assertInBounds(
       selectedIndex,
       this.entries.length,

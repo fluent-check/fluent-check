@@ -2,7 +2,7 @@ import {BetaDistribution} from '../statistics.js'
 import type {EstimatedSize, FluentPick} from './types.js'
 import type {HashFunction, EqualsFunction} from './Arbitrary.js'
 import {type Arbitrary, NoArbitrary, WrappedArbitrary} from './internal.js'
-import {estimatedSize, lowerCredibleInterval, upperCredibleInterval} from './util.js'
+import {estimatedSize, getPointSize, lowerCredibleInterval, pointSize, upperCredibleInterval} from './util.js'
 import {ArbitraryInteger} from './ArbitraryInteger.js'
 
 interface BoundaryObservations {
@@ -161,8 +161,9 @@ export class FilteredArbitrary<A> extends WrappedArbitrary<A> {
     )
   }
 
-  protected override sampleSizeEstimate(): number {
-    return this.estimateCount(this.baseArbitrary.size().value, this.sizeEstimation)
+  override [pointSize](): number {
+    if (this.size !== FilteredArbitrary.prototype.size) return super[pointSize]()
+    return this.estimateCount(getPointSize(this.baseArbitrary), this.sizeEstimation)
   }
 
   private estimateCount(baseSize: number, estimate: BetaDistribution): number {
