@@ -2,6 +2,8 @@
 
 Study H5-F explored whether ideas from Monte Carlo Tree Search could help FluentCheck find simpler counterexamples. Its prototype varies the relative weights of two integer ranges using filter rejections or confidence in an inferred boundary. The proposed multi-path tree search remained a research direction. The useful part is prioritizing candidates under a fixed budget while preserving the original shrink order and candidate space.
 
+The existing threshold-pruning experiment also depends on inferred bounds. It is disabled by default and can be enabled per check with `strategy().withPatternShrinking()` for research.
+
 ## What the prototype demonstrated
 
 The regular runner re-evaluates the property before accepting a counterexample. In a seeded check of `x < 80` with generator filter `x > 50`, the experimental generator returned `80`, which satisfies the filter and still fails the property. Four reproducible probes exposed weaknesses in how candidates were proposed. [Counterexample acceptance](../../src/strategies/Shrinker.ts)

@@ -37,8 +37,8 @@
 **Key sections**:
 - Phase 1: Detection accuracy (84% overall, 100% for thresholds)
 - Phase 2: Performance impact (~90% improvement in correctness)
-- Implementation: Configurable `patternShrinking` (default: true)
-- Recommendation: Adopted and enabled by default
+- Implementation: Experimental opt-in via `withPatternShrinking()`
+- Follow-up: [Search soundness and candidate prioritization](../research/shrink-candidate-prioritization.md)
 
 ### 🗺️ Research Journey
 **File**: [RESEARCH-JOURNEY.md](RESEARCH-JOURNEY.md) (420 lines)
@@ -207,7 +207,7 @@ python3 analysis/real_world_shift.py
 **Outcome**:
 - **Accuracy**: 84% overall, 100% for Thresholds
 - **Performance**: 36% → 68% correctness for threshold predicates
-- **Action**: Enabled by default in `FilteredArbitrary` (configurable via `withPatternShrinking`)
+- **Current setting**: Opt-in via `withPatternShrinking()` after the [search soundness review](../research/shrink-candidate-prioritization.md)
 
 ### Decision 3: Document Ergonomic Trade-offs?
 **Answer**: YES (regardless of H5-E outcome)

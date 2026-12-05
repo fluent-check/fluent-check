@@ -66,7 +66,7 @@ function detectPattern(stats: SpatialStatistics): DetectedPattern {
 export class FilteredArbitrary<A> extends WrappedArbitrary<A> {
   sizeEstimation: BetaDistribution
   static ENABLE_CONSTRUCTOR_WARMUP = true
-  static ENABLE_PATTERN_RECOGNITION = true
+  static ENABLE_PATTERN_RECOGNITION = false
   private spatialStats: SpatialStatistics | undefined
 
   /**

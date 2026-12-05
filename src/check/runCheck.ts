@@ -41,10 +41,6 @@ export function prepareCheckExecution<Rec extends {}>(
     (strategyFactory as FluentStrategyFactory<Rec> | undefined) ??
     new FluentStrategyFactory<Rec>().defaultStrategy()
 
-  // Configure global flags based on strategy settings
-  // This is safe because check() is synchronous
-  FilteredArbitrary.ENABLE_PATTERN_RECOGNITION = factory.configuration.patternShrinking ?? true
-
   // Configure RNG on the factory before building
   if (rngBuilder !== undefined) {
     factory.withRandomGenerator(rngBuilder, options?.seed ?? seed)
@@ -452,16 +448,21 @@ export function runCheck<Rec extends {}>(
   executionConfig: ExecutionConfig,
   options?: CheckOptions
 ): FluentResult<Rec> {
-  const context = prepareCheckExecution(scenario, executionConfig, options)
+  const previousPatternRecognition = FilteredArbitrary.ENABLE_PATTERN_RECOGNITION
+  FilteredArbitrary.ENABLE_PATTERN_RECOGNITION = executionConfig.strategyFactory?.configuration.patternShrinking ?? false
 
-  const exploration = runExploration(context)
+  try {
+    const context = prepareCheckExecution(scenario, executionConfig, options)
+    const exploration = runExploration(context)
 
-  emitFinalProgress(context, exploration.explorationResult)
+    emitFinalProgress(context, exploration.explorationResult)
 
-  const outcome = resolveOutcome(context, exploration)
-  const result = buildResult(context, outcome)
+    const outcome = resolveOutcome(context, exploration)
+    const result = buildResult(context, outcome)
 
-  context.resultReporter.onComplete(result)
-
-  return result
+    context.resultReporter.onComplete(result)
+    return result
+  } finally {
+    FilteredArbitrary.ENABLE_PATTERN_RECOGNITION = previousPatternRecognition
+  }
 }

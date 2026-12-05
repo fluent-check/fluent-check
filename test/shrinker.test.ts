@@ -1,5 +1,7 @@
 import {describe, it} from 'mocha'
+import {expect} from 'chai'
 import * as fc from '../src/index.js'
+import {FilteredArbitrary} from '../src/arbitraries/FilteredArbitrary.js'
 import {buildPartialExecutableScenario} from '../src/strategies/Shrinker.js'
 
 describe('PerArbitraryShrinker', () => {
@@ -22,5 +24,27 @@ describe('PerArbitraryShrinker', () => {
         return partial.searchSpaceSize === 1 && samples.every(p => p.value === value)
       }
     ).assert()
+  })
+
+  it('keeps experimental pattern shrinking opt-in and scoped to its check', () => {
+    const observed: boolean[] = []
+    const observe = () => {
+      observed.push(FilteredArbitrary.ENABLE_PATTERN_RECOGNITION)
+      return true
+    }
+
+    fc.scenario().then(observe).check().assertSatisfiable()
+    fc.scenario()
+      .config(fc.strategy().withPatternShrinking().defaultStrategy())
+      .then(() => {
+        observe()
+        fc.scenario().then(observe).check().assertSatisfiable()
+        return observe()
+      })
+      .check()
+      .assertSatisfiable()
+
+    expect(observed).to.deep.equal([false, true, false, true])
+    expect(FilteredArbitrary.ENABLE_PATTERN_RECOGNITION).to.equal(false)
   })
 })

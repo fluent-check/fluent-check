@@ -150,9 +150,9 @@ export class FluentStrategyFactory<Rec extends StrategyBindings = StrategyBindin
   }
 
   /**
-   * Enables or disables pattern-aware shrinking (Study H5-E).
+   * Configures experimental pattern-aware shrinking (Study H5-E).
    *
-   * @param enabled - Whether to enable pattern-aware shrinking (default: true)
+   * @param enabled - Pass false to disable the experiment. Calling with no argument enables it.
    * @returns This factory for method chaining
    */
   withPatternShrinking(enabled = true): this {
@@ -443,8 +443,7 @@ export class FluentStrategyFactory<Rec extends StrategyBindings = StrategyBindin
   defaultStrategy() {
     this.configuration = {
       ...this.configuration,
-      shrinkSize: 500,
-      patternShrinking: true
+      shrinkSize: 500
     }
     this.samplerConfig = {
       deduping: true,
