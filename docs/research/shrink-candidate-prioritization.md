@@ -2,7 +2,7 @@
 
 Study H5-F explored whether ideas from Monte Carlo Tree Search could help FluentCheck find simpler counterexamples. Its prototype varies the relative weights of two integer ranges using filter rejections or confidence in an inferred boundary. The proposed multi-path tree search remained a research direction. The useful part is prioritizing candidates under a fixed budget while preserving the original shrink order and candidate space.
 
-The existing threshold-pruning experiment also depends on inferred bounds. It is disabled by default and can be enabled per check with `strategy().withPatternShrinking()` for research.
+`strategy().withPatternShrinking()` is opt-in. It can suggest one observed boundary value per shrinking round when that value lies in the underlying shrink domain and is strictly simpler. The filter checks the suggestion before use, and ordinary candidates remain available. Each pick from a shrunken filter can test up to 128 candidates. The shrinker replays the property before it accepts any replacement. [Filtered arbitrary](../../src/arbitraries/FilteredArbitrary.ts)
 
 ## What the prototype demonstrated
 
@@ -13,7 +13,7 @@ The regular runner re-evaluates the property before accepting a counterexample. 
 | A lower threshold filter `x > -80`, with `-80` observed to fail, `-79` through `-75` observed to pass, and a starting value of `-30` | The hybrid proposed `-79`. The regular integer ordering requires a strictly smaller absolute value. The experimental filtered wrapper accepted `-79` as a shrink because it used the generic check for different values. |
 | The filter `x > 50`, with observations on both sides of the boundary and a starting value of `93` | The upper sampling range included `93` itself. The normal runner's equality check rejects that candidate. The H5-F study loop could count it as a successful shrink. |
 | The filter `x === 1 || x >= 50`, with `49` observed to fail, `50` through `54` observed to pass, and a starting value of `80` | The apparent threshold led the hybrid to exclude `1`. The observations were also consistent with a smaller, isolated valid value. |
-| A filter accepting only `13` and `80`, shrinking from `80` with pattern recognition disabled | The candidate range included `13`, but its corner cases were `0`, `20`, `39`, `40`, `60`, and `79`. The fallback returned an empty arbitrary after all six were rejected. The regular filtered arbitrary shares this shortcut. |
+| A filter accepting only `13` and `80`, shrinking from `80` with pattern recognition disabled | The candidate range included `13`, but its corner cases were `0`, `20`, `39`, `40`, `60`, and `79`. The fallback returned an empty arbitrary after all six were rejected. The regular filtered arbitrary used the same shortcut at the time. |
 
 For the synthetic `x > 50` benchmark, fixed weights reached `51` in 57 of 100 trials, pattern recognition alone in 71, and the hybrid in 65. The harness used `29` as the expected minimum for `x < 30 || x > 70` over `0..100`, although the minimum is `0`. Recounting the raw results against `0` gives 72 of 100 for fixed weights, 71 for the adaptive-only configuration, 72 for pattern recognition alone, and 69 for the hybrid. In the adaptive-only run the integer generator received no rejection feedback from the filter. The reported rejection count also excludes candidates discarded inside the filter. These results describe the prototype and harness as recorded. [H5-F raw results](../evidence/raw/h5f-mcts-shrinking.csv)
 

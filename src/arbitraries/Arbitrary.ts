@@ -162,7 +162,7 @@ export abstract class Arbitrary<A> {
       else noProgress = 0
 
       if (initialSize.type !== 'exact') {
-        bagSize = Math.min(sampleSize, this.size().value)
+        bagSize = Math.min(sampleSize, this.sampleSizeEstimate())
       }
     }
 
@@ -172,6 +172,10 @@ export abstract class Arbitrary<A> {
       result.push(...bucket)
     }
     return result
+  }
+
+  protected sampleSizeEstimate(): number {
+    return this.size().value
   }
 
   /**

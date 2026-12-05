@@ -261,7 +261,7 @@ export class PerArbitraryShrinker<Rec extends {}> implements Shrinker<Rec> {
         const partialScenario = buildPartialExecutableScenario(scenario, quantifier.name, testCase)
 
         const result = explorer.explore(partialScenario, property, sampler, {
-          maxTests: Math.min(100, budget.maxAttempts - attempts)
+          maxTests: Math.min(100, budget.maxAttempts - attempts + 1)
         })
 
         const accepted = mode.accept(result, testCase)

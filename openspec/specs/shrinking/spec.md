@@ -40,6 +40,8 @@ The system SHALL support shrinking through `map` and `filter` transformations.
 #### Scenario: Shrink filtered arbitrary
 - **WHEN** a filtered arbitrary is shrunk
 - **THEN** shrunk values that don't pass the filter are excluded
+- **AND** the underlying arbitrary's shrink ordering is preserved
+- **AND** rejected corner cases do not rule out other candidates
 
 ### Requirement: Tuple Shrinking
 

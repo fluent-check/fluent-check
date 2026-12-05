@@ -25,13 +25,13 @@ function detectPattern(stats: SpatialStatistics): DetectedPattern {
   const passes = [...passingValues].sort((a, b) => a - b)
   const fails = [...failingValues].sort((a, b) => a - b)
 
-  const minPass = passes[0]!
-  const maxPass = passes[passes.length - 1]!
-
-  if (fails.length === 0) return {type: 'unknown', confidence: 0}
-
-  const minFail = fails[0]!
-  const maxFail = fails[fails.length - 1]!
+  const minPass = passes[0]
+  const maxPass = passes.at(-1)
+  const minFail = fails[0]
+  const maxFail = fails.at(-1)
+  if (minPass === undefined || maxPass === undefined || minFail === undefined || maxFail === undefined) {
+    return {type: 'unknown', confidence: 0}
+  }
   const gap = 1
 
   // 1. Lower Threshold (x > k)
@@ -63,11 +63,14 @@ function detectPattern(stats: SpatialStatistics): DetectedPattern {
   return {type: 'unknown', confidence: 0}
 }
 
+const MAX_SHRINK_FILTER_DRAWS = 128
+
 export class FilteredArbitrary<A> extends WrappedArbitrary<A> {
   sizeEstimation: BetaDistribution
   static ENABLE_CONSTRUCTOR_WARMUP = true
   static ENABLE_PATTERN_RECOGNITION = false
   private spatialStats: SpatialStatistics | undefined
+  private preferredCandidate: FluentPick<A> | undefined
 
   /**
    * Optional strategy to determine the initial alpha/beta for a shrunk arbitrary.
@@ -80,7 +83,8 @@ export class FilteredArbitrary<A> extends WrappedArbitrary<A> {
     override readonly baseArbitrary: Arbitrary<A>,
     public readonly f: (a: A) => boolean,
     initialAlpha = 2,
-    initialBeta = 1
+    initialBeta = 1,
+    private readonly fromShrink = false
   ) {
     super(baseArbitrary)
     // use 1,1 for .mean instead of .mode in point estimation
@@ -88,7 +92,7 @@ export class FilteredArbitrary<A> extends WrappedArbitrary<A> {
 
     // Warm-up with a deterministic seed to prime the estimator
     // This prevents the "Cold Start" problem where size() is called before any sampling
-    if (FilteredArbitrary.ENABLE_CONSTRUCTOR_WARMUP) {
+    if (FilteredArbitrary.ENABLE_CONSTRUCTOR_WARMUP && !fromShrink) {
       const WARMUP_SEED = 0xCAFEBABE
       const WARMUP_SAMPLES = 10
       let seed = WARMUP_SEED
@@ -126,7 +130,7 @@ export class FilteredArbitrary<A> extends WrappedArbitrary<A> {
       : this.sizeEstimation.inv(upperCredibleInterval)
 
     return estimatedSize(
-      Math.round(v * this.sizeEstimation.mode()),
+      this.estimateCount(v),
       [
         Math.floor(baseLow * rateLow),
         Math.ceil(baseHigh * rateHigh)
@@ -134,106 +138,67 @@ export class FilteredArbitrary<A> extends WrappedArbitrary<A> {
     )
   }
 
+  protected override sampleSizeEstimate(): number {
+    return this.estimateCount(this.baseArbitrary.size().value)
+  }
+
+  private estimateCount(baseSize: number): number {
+    return Math.round(baseSize * this.sizeEstimation.mode())
+  }
+
   override pick(generator: () => number): FluentPick<A> | undefined {
+    let remaining = MAX_SHRINK_FILTER_DRAWS
     do {
-      const pick = this.baseArbitrary.pick(generator)
-      if (pick === undefined) break // TODO: update size estimation accordingly
+      const preferred = this.preferredCandidate
+      if (preferred !== undefined) this.preferredCandidate = undefined
+      const pick = preferred ?? this.baseArbitrary.pick(generator)
+      if (pick === undefined) break
 
       const passes = this.f(pick.value)
-
-      // Update spatial stats if it's a number
-      if (typeof pick.value === 'number') {
-        if (!this.spatialStats) this.spatialStats = {passingValues: [], failingValues: []}
-        if (passes) {
-          this.spatialStats.passingValues.push(pick.value)
-        } else {
-          this.spatialStats.failingValues.push(pick.value)
-        }
+      if (FilteredArbitrary.ENABLE_PATTERN_RECOGNITION && typeof pick.value === 'number') {
+        this.spatialStats ??= {passingValues: [], failingValues: []}
+        const values = passes ? this.spatialStats.passingValues : this.spatialStats.failingValues
+        values.push(pick.value)
       }
 
       if (passes) { this.sizeEstimation.alpha += 1; return pick }
       this.sizeEstimation.beta += 1
-      // If we have a pretty good confidence that the size < 1, we stop trying
-    } while (
-      this.baseArbitrary.size().value * this.sizeEstimation.inv(upperCredibleInterval) >= 1
-    )
+    } while (this.fromShrink
+      ? --remaining > 0
+      : this.baseArbitrary.size().value * this.sizeEstimation.inv(upperCredibleInterval) >= 1)
 
     return undefined
   }
 
   override cornerCases() { return this.baseArbitrary.cornerCases().filter(a => this.f(a.value)) }
 
-  override shrink(initialValue: FluentPick<A>) {
+  override shrink(initialValue: FluentPick<A>): Arbitrary<A> {
     if (!this.f(initialValue.value)) return NoArbitrary
 
-    // Pattern Recognition Logic (Study H5-E)
-    if (FilteredArbitrary.ENABLE_PATTERN_RECOGNITION && this.spatialStats && this.baseArbitrary instanceof ArbitraryInteger) {
+    const shrunkBase = this.baseArbitrary.shrink(initialValue)
+    if (shrunkBase === NoArbitrary) return NoArbitrary
+
+    const prior = FilteredArbitrary.WARM_START_STRATEGY?.(this.sizeEstimation.alpha, this.sizeEstimation.beta)
+    const candidates = new FilteredArbitrary(shrunkBase, this.f, prior?.alpha ?? 2, prior?.beta ?? 1, true)
+
+    if (FilteredArbitrary.ENABLE_PATTERN_RECOGNITION &&
+        this.spatialStats !== undefined && this.baseArbitrary instanceof ArbitraryInteger) {
       const pattern = detectPattern(this.spatialStats)
-      if (pattern.confidence >= 0.8 && pattern.shrinkTarget !== undefined) {
-        // Optimization: Restrict the base arbitrary's domain to the likely valid region
-        // This makes shrinking converge faster by avoiding the invalid region
-        const target = pattern.shrinkTarget
-        const baseMin = this.baseArbitrary.min
-        const baseMax = this.baseArbitrary.max
-
-        let newMin = baseMin
-        let newMax = baseMax
-
-        if (pattern.type === 'lower_threshold') {
-          // x > target. Valid values are >= target.
-          // Restrict min to target.
-          newMin = Math.max(baseMin, target)
-        } else if (pattern.type === 'upper_threshold') {
-          // x < target. Valid values are <= target.
-          // Restrict max to target.
-          newMax = Math.min(baseMax, target)
-        } else if (pattern.type === 'range') {
-          // Simplification: Assume range is centered or we want to stay within it.
-          // If we are already in the range, restrict to it.
-          // But 'target' in range pattern was minPass.
-          // Let's just use the observed bounds from stats?
-          // For now, let's skip 'range' optimization to be safe, or just use the target as min/max clamp?
-          // If we detected range [10, 90], and we are at 100 (wait, 100 fails).
-          // We only shrink VALID values. So we are at 50.
-          // If we are at 50, and range is 10..90.
-          // We shouldn't change bounds unless we know better.
-          // Let's stick to Thresholds for Phase 2 as planned in plausibility doc.
-        }
-
-        // Only apply if it actually restricts the domain
-        if ((newMin > baseMin || newMax < baseMax) && pattern.type.includes('threshold')) {
-          // Ensure current is within bounds (it should be if it passed the filter)
-          // But strictly speaking, we construct the base to represent the "valid" set.
-          const restrictedBase = new ArbitraryInteger(newMin, newMax)
-          const shrunken = restrictedBase.shrink(initialValue as any)
-
-          if (shrunken !== NoArbitrary) {
-            return new FilteredArbitrary(shrunken as any, this.f, 2, 1)
-          }
+      const target = pattern.shrinkTarget
+      if (pattern.confidence >= 0.8 && target !== undefined) {
+        // The inferred boundary gets one attempt. The original candidate space stays available.
+        const preferred = {value: target, original: target} as FluentPick<A>
+        if (this.isShrunken(preferred, initialValue) && shrunkBase.canGenerate(preferred)) {
+          candidates.preferredCandidate = preferred
         }
       }
     }
 
-    const shrunkBase = this.baseArbitrary.shrink(initialValue)
+    return candidates
+  }
 
-    // If the shrunk base arbitrary has corner cases and none of them satisfy
-    // the predicate, treat it as empty instead of returning a filtered
-    // arbitrary with non-zero size but no valid samples.
-    const corners = shrunkBase.cornerCases()
-    if (corners.length > 0 && !corners.some(c => this.f(c.value))) return NoArbitrary
-
-    // Fast path: Default Cold Start (most common case)
-    if (!FilteredArbitrary.WARM_START_STRATEGY) {
-      return new FilteredArbitrary(shrunkBase, v => this.f(v), 2, 1)
-    }
-
-    // Slow path: Custom strategy for studies
-    const {alpha: newAlpha, beta: newBeta} = FilteredArbitrary.WARM_START_STRATEGY(
-      this.sizeEstimation.alpha,
-      this.sizeEstimation.beta
-    )
-
-    return new FilteredArbitrary(shrunkBase, v => this.f(v), newAlpha, newBeta)
+  override isShrunken(candidate: FluentPick<A>, current: FluentPick<A>): boolean {
+    return this.baseArbitrary.isShrunken(candidate, current)
   }
 
   override canGenerate(pick: FluentPick<A>) {

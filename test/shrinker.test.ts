@@ -47,4 +47,57 @@ describe('PerArbitraryShrinker', () => {
     expect(observed).to.deep.equal([false, true, false, true])
     expect(FilteredArbitrary.ENABLE_PATTERN_RECOGNITION).to.equal(false)
   })
+
+  it('shrinks through a sparse filter whose smaller corner cases are all rejected', () => {
+    const arbitrary = fc.integer(0, 100).filter(x => x === 13 || x === 80)
+    const scenario = fc.scenario()
+      .config(fc.strategy().withSampleSize(1).withShrinking(1)
+        .withRandomGenerator(() => {
+          const draws = [0.8, 0.1, 13.5 / 40]
+          return () => draws.shift() ?? 0
+        }, 42))
+      .forall('x', arbitrary)
+      .then(({x}) => x < 13)
+
+    const result = scenario.check({seed: 42})
+    expect(result.outcome).to.equal('counterexample')
+    expect(result.example).to.deep.equal({x: 13})
+    expect(scenario.check({seed: result.seed}).example).to.deep.equal(result.example)
+  })
+
+  it('bounds rejection sampling when the filter accepts no smaller candidates', () => {
+    let draws = 0
+    const arbitrary = fc.integer(0, 1000).filter(x => {
+      draws++
+      return x === 1000
+    })
+    const smaller = arbitrary.shrink({value: 1000, original: 1000})
+    draws = 0
+
+    expect(smaller.pick(() => 0)).to.equal(undefined)
+    expect(draws).to.equal(128)
+  })
+
+  it('prioritizes an observed boundary while retaining an isolated smaller candidate', () => {
+    const arbitrary = fc.integer(0, 100).filter(x => x === 1 || x >= 50)
+    FilteredArbitrary.ENABLE_PATTERN_RECOGNITION = true
+    try {
+      const observations = [0.49, 0.50, 0.51, 0.52, 0.53, 0.54]
+      arbitrary.sample(5, () => observations.shift() ?? 0.54)
+
+      const smaller = arbitrary.shrink({value: 80, original: 80})
+      expect(smaller.pick(() => 0.1)?.value).to.equal(50)
+      const draws = [0.1, 1.5 / 40]
+      expect(smaller.pick(() => draws.shift() ?? 0)?.value).to.equal(1)
+    } finally {
+      FilteredArbitrary.ENABLE_PATTERN_RECOGNITION = false
+    }
+  })
+
+  it('uses the underlying integer ordering for filtered negative values', () => {
+    const arbitrary = fc.integer(-100, 0).filter(x => x > -80)
+    const initial = {value: -30, original: -30}
+    expect(arbitrary.isShrunken({value: -79, original: -79}, initial)).to.equal(false)
+    expect(arbitrary.isShrunken({value: -29, original: -29}, initial)).to.equal(true)
+  })
 })
