@@ -34,13 +34,20 @@ Reusing a literal name such as `user` produces a type error. A generator's `filt
 ## Core Operations
 
 - `fc.scenario()` – create a fluent scenario builder
-- `fc.prop(...arbitraries, predicate)` – infer positional arguments for a universal property and run it with `check(options?)`
+- `fc.prop(...inputs, predicate)` – infer positional arguments from arbitraries and fixed primitive values
 - `config(strategyFactory)` – attach a `FluentStrategyFactory` (sample size, shrinking, verbosity, RNG, detailed stats)
 - `withGenerator(builder, seed?)` – override the RNG used for sampling
 - `check(options?)` – run the scenario and return `FluentResult`
 - `replay(evidence, options?)` – evaluate a saved quantified branch or assignment
 - `checkWithConfidence(level, options?)` – run with confidence-based early termination and return `FluentResult`
 - `checkCoverage({ confidence? })` – run, verify all `cover`/`coverTable` targets, and throw on failure
+
+Pass a primitive directly to fix that positional input. It behaves like a singleton arbitrary and appears in counterexamples and replay. Use `constant(value)` for a fixed record, array, or function.
+
+```typescript
+fc.prop(2, 'a', (times, letter) => letter.repeat(times) === 'aa').assert()
+fc.prop(fc.integer(0, 12), 'a', (times, letter) => letter.repeat(times).length === times).assert()
+```
 
 ## Classification and Coverage
 

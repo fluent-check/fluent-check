@@ -1,4 +1,4 @@
-import {type Arbitrary} from './arbitraries/index.js'
+import {constant, type Arbitrary} from './arbitraries/index.js'
 import type {FluentReplayEvidence, FluentResult} from './FluentResult.js'
 import {type FluentStrategyFactory} from './strategies/FluentStrategyFactory.js'
 import type {CheckOptions, ReplayOptions} from './check/CheckOptions.js'
@@ -13,16 +13,19 @@ type PropRecord<Args extends readonly unknown[]> = {
 
 export type PropExample<Args extends readonly unknown[]> = PropRecord<Args>
 
-type ArbitraryArgs<Arbs extends readonly Arbitrary<any>[]> = {
-  [K in keyof Arbs]: Arbs[K] extends Arbitrary<infer A> ? A : never
+type PropInput = Arbitrary<unknown> | string | number | boolean | bigint | symbol | null | undefined
+type InputValue<Input> = Input extends Arbitrary<infer A> ? A : Input
+type PropArgs<Inputs extends readonly PropInput[]> = {
+  -readonly [K in keyof Inputs]: InputValue<Inputs[K]>
 }
 
+type Arbitraries<Args extends readonly unknown[]> = { [I in keyof Args]: Arbitrary<Args[I]> }
 type ArgNames<Args extends readonly unknown[]> = ReadonlyArray<keyof PropRecord<Args> & string>
 
 /**
  * A fluent property test builder that provides a simplified API for property-based testing.
  *
- * @typeParam Args - Tuple type of the generated values from arbitraries
+ * @typeParam Args - Tuple type of the fixed and generated input values
  *
  * @example
  * ```typescript
@@ -97,13 +100,13 @@ export interface FluentProperty<Args extends readonly unknown[]> {
  * Internal implementation of FluentProperty.
  */
 class FluentPropertyImpl<const Args extends unknown[]> implements FluentProperty<Args> {
-  readonly #arbitraries: { [I in keyof Args]: Arbitrary<Args[I]> }
+  readonly #arbitraries: Arbitraries<Args>
   readonly #predicate: (...args: Args) => boolean
   readonly #strategyFactory?: FluentStrategyFactory<PropRecord<Args>>
   readonly #argNames: ArgNames<Args>
 
   constructor(
-    arbitraries: { [I in keyof Args]: Arbitrary<Args[I]> },
+    arbitraries: Arbitraries<Args>,
     predicate: (...args: Args) => boolean,
     strategyFactory?: FluentStrategyFactory<PropRecord<Args>>
   ) {
@@ -163,34 +166,38 @@ class FluentPropertyImpl<const Args extends unknown[]> implements FluentProperty
   }
 
   #formatArgs(example: PropRecord<Args>): string {
-    const args = this.#argNames.map(name => example[name])
-    if (args.length === 1) return JSON.stringify(args[0])
-    return `(${args.map(a => JSON.stringify(a)).join(', ')})`
+    const args = this.#argNames.map(name => {
+      const value = example[name]
+      if (typeof value === 'bigint') return `${value}n`
+      if (typeof value === 'number') return Object.is(value, -0) ? '-0' : String(value)
+      return JSON.stringify(value) ?? String(value)
+    })
+    const formatted = args.join(', ')
+    return args.length === 1 ? formatted : `(${formatted})`
   }
 }
 
 /**
- * Create a property test with one or more arbitraries.
+ * Create a property test with primitive values, arbitraries, or both.
  *
- * @param arbs - The arbitraries to generate test values
+ * @param inputs - The fixed and generated inputs
  * @param predicate - A function that returns true if the property holds
  * @returns A `FluentProperty` that can be checked or asserted
  *
  * @example
  * ```typescript
  * fc.prop(fc.integer(), x => x + 0 === x).assert();
- * fc.prop(fc.integer(), fc.integer(), (a, b) => a + b === b + a).assert();
+ * fc.prop(fc.integer(), 2, (n, base) => n % base < base).assert();
  * ```
  */
 export function prop<
-  const Arbs extends readonly [Arbitrary<unknown>, ...Arbitrary<unknown>[]]
->(...args: [...arbs: Arbs, predicate: (...args: NoInfer<ArbitraryArgs<Arbs>>) => boolean]): FluentProperty<ArbitraryArgs<Arbs>>
-
-// Implementation
-export function prop<Args extends unknown[]>(
-  ...args: [...{ [I in keyof Args]: Arbitrary<Args[I]> }, (...args: Args) => boolean]
-): FluentProperty<Args> {
-  const predicate = args[args.length - 1] as (...a: Args) => boolean
-  const arbitraries = args.slice(0, -1) as { [I in keyof Args]: Arbitrary<Args[I]> }
-  return new FluentPropertyImpl<Args>(arbitraries, predicate)
+  const Inputs extends readonly [PropInput, ...PropInput[]]
+>(...args: [
+    ...inputs: Inputs,
+    predicate: (...args: NoInfer<PropArgs<Inputs>>) => boolean
+  ]): FluentProperty<PropArgs<Inputs>> {
+  const predicate = args[args.length - 1] as (...values: PropArgs<Inputs>) => boolean
+  const inputs = args.slice(0, -1) as PropInput[]
+  const arbitraries = inputs.map(input => input !== null && typeof input === 'object' ? input : constant(input))
+  return new FluentPropertyImpl<PropArgs<Inputs>>(arbitraries as Arbitraries<PropArgs<Inputs>>, predicate)
 }

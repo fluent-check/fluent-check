@@ -49,6 +49,12 @@ if (failure.kind !== 'counterexample' || failure.bindings.arg0 !== 'ready') {
   throw new Error('Expected a typed positional counterexample')
 }
 positional.replay(failure).assertCounterExample({arg0: 'ready'})
+
+const mixed = prop(2, 'a', integer(4, 4), (limit, label, n) => n <= limit + label.length)
+const mixedEvidence = mixed.check({seed: 42}).evidence
+if (mixedEvidence.kind !== 'counterexample') throw new Error('Expected a counterexample for fixed inputs')
+const fixed: {arg0: 2; arg1: 'a'; arg2: number} = mixedEvidence.bindings
+mixed.replay(mixedEvidence).assertCounterExample(fixed)
 EOF
 
 "$project_dir/node_modules/.bin/tsc" --ignoreConfig --strict --noEmit --target es2024 --module nodenext smoke.ts

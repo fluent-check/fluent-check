@@ -12,7 +12,7 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 
 import {prop, type FluentProperty, type PropExample} from '../../src/FluentProperty.js'
-import {integer, string, boolean, array} from '../../src/arbitraries/index.js'
+import {integer, string, boolean, array, constant} from '../../src/arbitraries/index.js'
 import {type Expect, type Equal} from './test-utils.types.js'
 
 // ============================================================================
@@ -133,3 +133,29 @@ prop(integer(), (x: 0) => x === 0)
 
 // @ts-expect-error: Predicate should receive (number, string), not (string, number)
 prop(integer(), string(), (a: string, b: number) => true)
+
+const literalInputs = prop(2, 'a', boolean(), (n, text, flag) => {
+  const _n: 2 = n
+  const _text: 'a' = text
+  const _flag: boolean = flag
+  return true
+})
+type _LiteralInputs = Expect<Equal<typeof literalInputs, FluentProperty<[2, 'a', boolean]>>>
+const literalEvidence = literalInputs.check().evidence
+if (literalEvidence.kind === 'counterexample') {
+  const _number: 2 = literalEvidence.bindings.arg0
+  const _text: 'a' = literalEvidence.bindings.arg1
+}
+
+const fixed = [undefined, null, 4n, false] as const
+const fixedProperty = prop(...fixed, () => true)
+type _Fixed = Expect<Equal<typeof fixedProperty, FluentProperty<[undefined, null, 4n, false]>>>
+declare const variableInput: ReturnType<typeof integer> | 'fixed'
+const variableProperty = prop(variableInput, value => value === 'fixed' || value >= 0)
+type _Variable = Expect<Equal<typeof variableProperty, FluentProperty<[number | 'fixed']>>>
+
+// @ts-expect-error A callback cannot reinterpret a fixed value.
+prop(2, 'a', (n: 1, text: string) => text.length === n)
+// @ts-expect-error A structured fixture is explicitly bound by constant().
+prop({x: 1}, () => true)
+prop(constant({x: 1}), value => value.x > 0)

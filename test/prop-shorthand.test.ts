@@ -133,6 +133,29 @@ describe('prop() shorthand', () => {
     })
   })
 
+  describe('fixed inputs', () => {
+    it('replays mixed fixed and generated inputs with the same seed and evidence as explicit constants', () => {
+      const direct = fc.prop(2, 'a', fc.integer(0, 4), (limit, text, n) => n <= limit + text.length)
+      const wrapped = fc.prop(fc.constant(2), fc.constant('a'), fc.integer(0, 4),
+        (limit, text, n) => n <= limit + text.length)
+      const evidence = direct.check({seed: 42}).evidence
+      expect(evidence).to.deep.equal(wrapped.check({seed: 42}).evidence)
+      expect(evidence).to.deep.equal({kind: 'counterexample', bindings: {arg0: 2, arg1: 'a', arg2: 4}})
+      if (evidence.kind !== 'counterexample') throw new Error('Expected a counterexample')
+      expect(direct.replay(evidence).evidence).to.deep.equal(evidence)
+    })
+
+    it('passes other primitives through and formats them in positional failures', () => {
+      const marker = Symbol('fixture')
+      const property = fc.prop(undefined, null, 4n, false, marker, (missing, empty, id, flag, value) => {
+        expect([missing, empty, id, flag, value]).to.deep.equal([undefined, null, 4n, false, marker])
+        return false
+      })
+      expect(() => property.assert()).to.throw('(undefined, null, 4n, false, Symbol(fixture))')
+      expect(() => fc.prop(NaN, Infinity, -0, () => false).assert()).to.throw('(NaN, Infinity, -0)')
+    })
+  })
+
   describe('error messages', () => {
     it('should include counterexample in error message', () => {
       try {

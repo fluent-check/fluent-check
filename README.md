@@ -75,6 +75,9 @@ fc.prop(fc.integer(), x => x + 0 === x).assert();
 // Multiple arbitraries (up to 5)
 fc.prop(fc.integer(), fc.integer(), (a, b) => a + b === b + a).assert();
 
+// An arbitrary alongside a fixed input
+fc.prop(fc.integer(0, 12), 'a', (n, letter) => letter.repeat(n).length === n).assert()
+
 // With custom strategy configuration
 fc.prop(fc.integer(), x => x > 0)
   .config(fc.strategy().defaultStrategy())

@@ -31,6 +31,12 @@ const positional = prop(integer(), oneof(['job']), (n, s) => n >= s.length).chec
 if (positional.kind === 'counterexample') {
   positional.bindings./*positional*/;
 }
+
+prop(2, 'a', integer(), (limit, label, n) => {
+  limit./*numberLiteral*/;
+  label./*stringLiteral*/;
+  return n > limit + label.length
+})
 `
 
 const options = {
@@ -68,5 +74,15 @@ for (const [marker, expected] of [
   const accepts = service.getCompletionsAtPosition(file, position, {})?.entries.map(entry => entry.name).sort()
   assert.deepEqual(accepts, expected, `Completions for ${marker}`)
 }
+
+for (const [marker, name, type, method] of [
+  ['numberLiteral', 'limit', '2', 'toFixed'],
+  ['stringLiteral', 'label', '"a"', 'toUpperCase']
+]) {
+  const position = source.indexOf(`/*${marker}*/`)
+  const quickInfo = service.getQuickInfoAtPosition(file, position - name.length - 1)
+  assert.equal(ts.displayPartsToString(quickInfo?.displayParts), `(parameter) ${name}: ${type}`)
+  assert.ok(service.getCompletionsAtPosition(file, position, {})?.entries.some(entry => entry.name === method))
+}
 service.dispose()
-console.log('Verified editor completions for property context, narrowing, classification, proofs, and positional inputs')
+console.log('Verified editor completions for property context, narrowing, classification, proofs, and fixed inputs')
