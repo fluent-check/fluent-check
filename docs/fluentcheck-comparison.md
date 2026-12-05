@@ -4,6 +4,8 @@ FluentCheck is a TypeScript property-testing library inspired by fast-check. A t
 
 FluentCheck's strongest distinction is **bounded quantified testing with typed replay evidence**. `withExhaustive()` evaluates declared finite domains in quantifier order and reports exhaustion when its budget runs out. The allocator pilot returned both a smaller failure and a feasible assignment. Confidence and coverage checks also have an independent sampling contract. [Finite-domain search](customizable-strategies.md#finite-domain-search) · [Evidence and replay](reporting.md#replaying-a-quantified-result) · [Measured results](roadmap.md#delivered-work-and-measurements)
 
+The [advanced example ports](research/fast-check-ports.md) run a recursive search tree, a command-based music player, and an autocomplete race side by side. They compare verdicts on shared inputs, bounded proofs, and native sampling and replay.
+
 ## Where the libraries differ
 
 | Library | Relevant capabilities and differences |

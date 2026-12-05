@@ -16,4 +16,6 @@ Start with the [installation and quick start](../README.md). These guides descri
 
 The [roadmap](roadmap.md) records delivered features and remaining work. The [library comparison](fluentcheck-comparison.md) and [runner profiles](performance/runner-profile.md) tie claims to repeatable probes.
 
+The [advanced fast-check ports](research/fast-check-ports.md) compare recursive generators, stateful command traces, and asynchronous scheduling with equivalent headless FluentCheck examples.
+
 The [scheduler study](research/quantified-scheduling.md) includes experiments with dependent finite domains and constraint lowering. Those solvers run as benchmark prototypes. The [evidence archive](evidence/README.md), [API ergonomics study](research/fluent-api-ergonomics/README.md), and [performance baseline](performance/baseline-report.md) document the methods and results from the versions studied.
