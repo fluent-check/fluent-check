@@ -3,6 +3,10 @@ import {createRequire} from 'node:module'
 import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import * as fc from '../src/index.ts'
+import {
+  agreesWithTreeOracle, checksOnlyChildren, isSearchTree, locallyOrderedTreeDomain, searchTreeProperty, treeDomain
+} from '../examples/fast-check/search-tree.ts'
+import {assessTreeCoverage, discoverTreeFailure} from '../examples/fast-check/search-tree-guidance.ts'
 
 const [mode, comparisonDir, baselinePath] = process.argv.slice(2)
 assert.ok(comparisonDir, 'Pass the directory containing node_modules/fast-check')
@@ -170,6 +174,86 @@ function monitor() {
     checksPerBatch: checks, drawsPerBatch: cap * checks, timings: measure(arms, checks)}))
 }
 
-const workloads = {confidence, coverage, monitor}
-assert.ok(Object.hasOwn(workloads, mode), 'Choose confidence, coverage, or monitor')
+function guided() {
+  const broad = treeDomain()
+  const local = locallyOrderedTreeDomain()
+  const broadValues = Array.from(broad.enumerate(), ({value}) => value)
+  const localValues = Array.from(local.enumerate(), ({value}) => value)
+  const nativeBroad = fast.constantFrom(...broadValues)
+  const nativeLocal = fast.constantFrom(...localValues)
+  const draws = []
+  const assessment = assessTreeCoverage(tree => { draws.push(tree); return isSearchTree(tree) })
+  const target = assessment.statistics.coverageResults[0]
+  assert.equal(target.status, 'missed')
+  assert.equal(target.counts.generated, draws.filter(checksOnlyChildren).length)
+  const logged = []
+  fast.statistics(nativeBroad, tree => checksOnlyChildren(tree) ? 'locally ordered' : 'other', {
+    examples: draws, numRuns: draws.length, seed: 42, logger: line => logged.push(line)
+  })
+  assert.ok(logged.some(line => line.startsWith('locally ordered') &&
+    line.endsWith(`${target.observedPercentage.toFixed(2)}%`)))
+
+  const budget = 32
+  const focused = 8
+  const fluentBroadRun = (classify, seed) => searchTreeProperty(classify, fc.strategy().withSampleSize(budget), broad)
+    .check({seed})
+  const nativeRun = (domain, classify, numRuns, seed) => {
+    const property = fast.property(domain, tree => agreesWithTreeOracle(tree, classify))
+    const details = fast.check(property, {numRuns, seed, unbiased: true, endOnFailure: true})
+    return {details, property}
+  }
+  const nativeGuided = (classify, seed) => {
+    const first = nativeRun(nativeBroad, classify, budget - focused, seed)
+    if (first.details.failed) return {result: first, tests: first.details.numRuns}
+    const second = nativeRun(nativeLocal, classify, focused, seed)
+    return {result: second, tests: first.details.numRuns + second.details.numRuns}
+  }
+
+  const totals = {fluentBroad: {hits: 0, tests: 0}, fluentGuided: {hits: 0, tests: 0},
+    fastBroad: {hits: 0, tests: 0}, fastGuided: {hits: 0, tests: 0}}
+  for (let seed = 1; seed <= 64; seed++) {
+    const broadResult = fluentBroadRun(checksOnlyChildren, seed)
+    const guidance = discoverTreeFailure(checksOnlyChildren, assessment, {seed, draws: budget, focusedDraws: focused})
+    assert.deepEqual(guidance.budget, {broad: budget - focused, locallyOrdered: focused})
+    const result = guidance.focused ?? guidance.broad
+    const fluentTests = guidance.broad.statistics.testsRun + (guidance.focused?.statistics.testsRun ?? 0)
+
+    const fastBroad = nativeRun(nativeBroad, checksOnlyChildren, budget, seed).details
+    const native = nativeGuided(checksOnlyChildren, seed)
+    for (const [type, hit, tests] of [
+      ['fluentBroad', broadResult.outcome === 'counterexample', broadResult.statistics.testsRun],
+      ['fluentGuided', result.outcome === 'counterexample', fluentTests],
+      ['fastBroad', fastBroad.failed, fastBroad.numRuns],
+      ['fastGuided', native.result.details.failed, native.tests]
+    ]) {
+      assert.ok(tests <= budget)
+      totals[type].tests += tests
+      totals[type].hits += Number(hit)
+    }
+    if (result.evidence.kind === 'counterexample') {
+      assert.deepEqual(searchTreeProperty(checksOnlyChildren).replay(result.evidence).evidence, result.evidence)
+    }
+    const {details, property} = native.result
+    if (details.failed) {
+      const replay = fast.check(property, {seed: details.seed, path: details.counterexamplePath, unbiased: true, endOnFailure: true})
+      assert.deepEqual(replay.counterexample, details.counterexample)
+    }
+  }
+  const checks = 40
+  const arms = [
+    {label: 'fluent-check broad', run: seed => fluentBroadRun(isSearchTree, seed)},
+    {label: 'fluent-check guided', run: seed => discoverTreeFailure(isSearchTree, assessment, {seed})},
+    {label: 'fast-check broad', run: seed => nativeRun(nativeBroad, isSearchTree, budget, seed)},
+    {label: 'fast-check guided', run: seed => nativeGuided(isSearchTree, seed)}
+  ]
+  console.log(JSON.stringify({mode, runtime: process.version, fastCheckVersion: fast.__version,
+    assessment: {draws: draws.length, matches: target.counts.generated, status: target.status,
+      interval: target.confidenceInterval, nativeStatistics: logged},
+    budget, focused, trials: 64, discovery: totals, checksPerBatch: checks, drawsPerBatch: budget * checks,
+    timings: measure(arms, checks), assessmentTimings: measure([{label: 'fluent-check broad coverage',
+      run: seed => assessTreeCoverage(isSearchTree, {seed})}], 20)}))
+}
+
+const workloads = {confidence, coverage, monitor, guided}
+assert.ok(Object.hasOwn(workloads, mode), 'Choose confidence, coverage, monitor, or guided')
 workloads[mode]()

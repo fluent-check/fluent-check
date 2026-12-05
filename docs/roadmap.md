@@ -30,18 +30,6 @@ A second solver propagates precedence through contiguous integer windows and con
 
 For performance work within these milestones, profile the affected workload and compare builds at equal evaluation budgets on both supported runtimes. Use the existing benchmark suite to detect changes to ordinary sampling, exact search, shrinking, coverage, and replay. Keep broader stateful testing on the research backlog. Keep shrink prioritization opt-in and use the adversarial filter suite to judge any future Monte Carlo Tree Search experiment. [Runner benchmarks](performance/runner-profile.md) · [Stateful testing issue](https://github.com/fluent-check/fluent-check/issues/527) · [Shrink prioritization study](research/shrink-candidate-prioritization.md#equal-budget-experiment)
 
-### 5. Report what a statistical check established
-
-Use the same sample-size calculation in the planner and independent first-failure runner. A 99.9% pass-rate claim at 95% confidence requires 2,995 valid passes. With 1,000 valid passes and no failures, report an upper failure-rate bound of about 0.299% and the remaining 1,995 valid passes. Show the tested threshold, draw limit, discards, stop reason, and whether the requested evidence was obtained. Preserve the structured inference and the separate Bayesian interval in console and JSON. Check exact stopping boundaries and large sample-size requests against an independent calculation. [Confidence contract](statistical-confidence.md)
-
-### 6. Explain coverage gaps and support planned monitoring
-
-Report how many generated cases reached each category, how many passed preconditions, and how many reached the assertions. A category can meet its generated-frequency target when every matching case is discarded. Preserve the property outcome and coverage report together when a target misses, and let a CI consumer choose whether to require a conclusive result. Keep the fixed-budget check as the default. For optional interval-based monitoring, account for all planned looks and offer simultaneous intervals when the report makes a joint claim about several targets. Calibrate these modes on exact binomial fixtures and compare at equal draw budgets with fast-check. [Coverage contract](statistical-confidence.md#coverage-targets)
-
-### 7. Turn coverage gaps into targeted checks
-
-Measure how often broad tree sampling reaches the locally ordered family. Use the coverage report to give that family a separate search budget and keep a replayable counterexample. Report broad coverage and targeted discovery separately. Compare equal inputs and equal budgets with fast-check's category statistics and run details, including predicate calls, generation work where available, and report overhead. [Tree comparison](research/fast-check-ports.md#recursive-search-trees)
-
 ## Delivered work and measurements
 
 The initial work made outcomes trustworthy, improved ordinary property tests, and validated bounded quantified search on real workloads. The first milestones use the behavior observed at `827e1af`. The follow-up milestones review those changes against `1c3cca9`. The [library comparison](fluentcheck-comparison.md) contains the runnable probes.
@@ -137,3 +125,11 @@ Filtered unions now use point estimates to choose a branch, and event and target
 ### 12. Make quantified results easy to inspect and replay
 
 The typed result distinguishes a complete assignment, a partial exact proof, and exhausted search. Replay re-evaluates the saved branch in quantifier order. The clean tarball consumer reproduces a mixed refutation and verifies exhaustion with a smaller replay budget. It also checks editor completions for named and positional inputs, narrowed generators, classification, and proof bindings. TypeScript now catches factories that require unavailable inputs and classification callbacks that refer to values computed later by setup. [Typed evidence and replay](reporting.md#replaying-a-quantified-result) · [Inference audit and follow-ups](chained-type-inference.md)
+
+### 13. Report statistical evidence and use it to guide discovery
+
+The confidence planner and independent runner use the same first-failure calculation. A 99.9% pass-rate claim at 95% confidence requires 2,995 valid passes. With 1,000 valid passes and no failures, the report gives a 0.299% upper failure-rate bound and shows that 1,995 valid passes remain. Text, Markdown, and JSON carry the threshold, draw limit, discards, stop reason, and separate Bayesian interval. [Confidence reporting](statistical-confidence.md#confidence-based-testing)
+
+Coverage counts show which generated cases were eligible and which reached an assertion. A confirmed miss retains the structured report and any property counterexample. Fixed-budget coverage remains the default. The optional monitoring mode allocates the error allowance across all planned looks and can also account for simultaneous target intervals. In the profiled Node 26 run with a look after every draw, checking binomial tails before computing intervals reduced median batch CPU time from 20.5 ms to 11.4 ms. [Coverage contract](statistical-confidence.md#coverage-targets) · [Monitoring profile](performance/statistical-guidance.md#coverage-monitoring)
+
+The broad tree assessment found only three locally ordered cases in 1,024 draws and missed its 5% target. Reserving eight of 32 discovery draws for the family changed FluentCheck's detection rate from 7/64 to 63/64. A fast-check driver with the same allocation found 64/64. The assessment and discovery budgets are reported separately, and both libraries replay the failures. [Guided tree benchmark](performance/statistical-guidance.md#coverage-guided-tree-search)

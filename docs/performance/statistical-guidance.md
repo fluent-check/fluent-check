@@ -41,6 +41,26 @@ The first monitoring profile computed two inverse beta functions per look. The s
 
 The fast-check arm samples the same fixture and runs the external binomial oracle. The FluentCheck arms retain stage counts, intervals, and the property result. The fixed arm checks one interval when the sample is complete. Less frequent planned looks do less work and spend more of the error allowance at each look.
 
+## Coverage-guided tree search
+
+The broad assessment saw three locally ordered trees in 1,024 generated draws. The observed 0.29% and exact 95% interval of 0.0605% to 0.8538% fell below the declared 5% target. The same explicit inputs in fast-check `statistics()` printed 0.29%. The fixture's full domain has 21 locally ordered trees among 2,703, or about 0.78%. The assessment is separate from discovery and the two phases retain their own results.
+
+The guided policy tries up to 24 broad draws, then up to eight locally ordered draws. Both libraries have a 32-draw cap, use the same finite supports, and stop on the first failure. FluentCheck uses the coverage verdict to select the allocation. The fast-check harness applies the same allocation explicitly. The report compares broad and guided detection across seeds 1 through 64. It replays each found guided failure using FluentCheck's concrete input evidence or fast-check's seed and path. [Guidance example](../../examples/fast-check/search-tree-guidance.ts)
+
+| Policy | FluentCheck detections | FluentCheck predicate calls | fast-check detections | fast-check predicate calls |
+| --- | ---: | ---: | ---: | ---: |
+| Broad | 7/64 | 1,915 | 7/64 | 1,922 |
+| Coverage-guided | 63/64 | 1,562 | 64/64 | 1,558 |
+
+The passing workload measures 1,280 discovery draws per batch. The fast-check benchmark precomputes the finite tree corpora and samples from them. FluentCheck constructs sampled trees through the recursive generator. This timing includes the cost of those different generator choices.
+
+| Runtime | FluentCheck broad | FluentCheck guided | fast-check broad | fast-check guided |
+| --- | ---: | ---: | ---: | ---: |
+| Node 26.13.1 | 4.3 ms | 5.7 ms | 2.3 ms | 1.9 ms |
+| Node 24.23.0 | 4.1 ms | 5.4 ms | 1.6 ms | 2.1 ms |
+
+The tree generation profile shows record creation and recursive size calculations in FluentCheck. Reusing the immutable domain definitions reduced construction work between trials. Detection counts matched the uncached benchmark and every guided failure replayed. Broad assessment was timed separately at about 51.4 ms on Node 26 and 49.9 ms on Node 24 per batch of 20 assessments. Neither discovery result contributes draws to the assessment interval.
+
 ## Reproduce
 
 From the repository root, install the locked dependencies with `npm ci` and prepare the pinned comparison package and baseline build.
@@ -58,4 +78,6 @@ node --cpu-prof --cpu-prof-dir="$baseline" --import tsx scripts/benchmark-statis
   coverage "$comparison_dir" "$baseline/dist/index.js"
 node --cpu-prof --cpu-prof-dir="$baseline" --import tsx scripts/benchmark-statistical-guidance.mjs \
   monitor "$comparison_dir"
+node --cpu-prof --cpu-prof-dir="$baseline" --import tsx scripts/benchmark-statistical-guidance.mjs \
+  guided "$comparison_dir"
 ```

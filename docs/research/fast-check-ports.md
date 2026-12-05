@@ -20,6 +20,8 @@ On broad-sampling seed 9, the runner before this change made 10,001 predicate ca
 
 The [symmetry study](search-symmetry.md#search-trees-and-key-ranks) measures exact search over key-rank representatives and shows which classifier defects that reduction can hide.
 
+The coverage-guided variant first measures locally ordered trees under broad generation. If the target is missed or inconclusive, it reserves part of the discovery budget for that family. The pilot measured three matches in 1,024 broad draws and reserved eight of 32 discovery draws for focused search. It uses the saved tree binding to replay a failure from either phase. [Guidance example](../../examples/fast-check/search-tree-guidance.ts) · [Matched-budget comparison](../performance/statistical-guidance.md#coverage-guided-tree-search)
+
 ## Stateful music player
 
 The original player tests use commands such as play, pause, next, and insert. The important insertion invariant is that adding a track preserves the identity of the currently selected track. The port's model remembers that identity and the implementation keeps a numeric index. The injected defect leaves the index unchanged even when an insertion shifts the track. Both versions skip attempts to insert a duplicate and compare model and implementation after each applied command. [Upstream player example](https://github.com/dubzzz/fast-check/blob/be3697936174bd080e262a25883635c395a04171/examples/004-stateMachine/musicPlayer/main.spec.ts) · [FluentCheck port](../../examples/fast-check/music-player.ts)

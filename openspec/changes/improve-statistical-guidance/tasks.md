@@ -3,4 +3,4 @@
 - [x] Align sample-size planning and confidence stopping. Verify all report formats.
 - [x] Report coverage denominators and preserve structured failures.
 - [x] Implement and calibrate coverage monitoring at planned looks.
-- [ ] Run and profile the guided tree and fast-check comparisons. Document the results.
+- [x] Run and profile the guided tree and fast-check comparisons. Document the results.

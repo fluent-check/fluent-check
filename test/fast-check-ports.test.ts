@@ -4,6 +4,7 @@ import * as fc from '../src/index.js'
 import {
   checksOnlyChildren, isSearchTree, locallyOrderedTreeDomain, searchTreeProperty, treeDomain, treeSize
 } from '../examples/fast-check/search-tree.js'
+import {assessTreeCoverage, discoverTreeFailure} from '../examples/fast-check/search-tree-guidance.js'
 import {checkPlayerTrace, musicPlayerProperty, playerSession, type Action} from '../examples/fast-check/music-player.js'
 import {autocompleteProperty, checkCompletionOrder, completionOrders} from '../examples/fast-check/autocomplete.js'
 
@@ -50,6 +51,34 @@ describe('Fast-check example ports', () => {
     if (result.evidence.kind !== 'counterexample') throw new Error('Expected a shrunk tree')
     expect(treeSize(result.evidence.bindings.tree)).to.equal(5)
     expect(mutant.replay(result.evidence).evidence).to.deep.equal(result.evidence)
+  })
+
+  it('uses weak broad coverage to reserve a separate budget for replayable targeted discovery', () => {
+    const assessment = assessTreeCoverage(isSearchTree, {seed: 42})
+    expect(assessment.statistics.testsRun).to.equal(1024)
+    expect(assessment.statistics.coverageResults?.[0]?.status).to.equal('missed')
+    const discovery = discoverTreeFailure(checksOnlyChildren, assessment, {seed: 1})
+    expect(discovery.budget).to.deep.equal({broad: 24, locallyOrdered: 8})
+    expect(discovery.broad.outcome).to.equal('sampled-pass')
+    const focused = discovery.focused
+    expect(focused?.statistics.confidenceReport).to.equal(undefined)
+    if (focused?.evidence.kind !== 'counterexample') throw new Error('Expected a focused counterexample')
+    expect(checksOnlyChildren(focused.evidence.bindings.tree)).to.equal(true)
+    expect(searchTreeProperty(checksOnlyChildren).replay(focused.evidence).evidence).to.deep.equal(focused.evidence)
+  })
+
+  it('keeps the full broad budget when coverage is met and stops discovery on a broad failure', () => {
+    const met = assessTreeCoverage(isSearchTree, {minimumLocalPercentage: 0, draws: 16})
+    const broadOnly = discoverTreeFailure(isSearchTree, met, {seed: 1})
+    expect(broadOnly.budget).to.deep.equal({broad: 32, locallyOrdered: 0})
+    expect(broadOnly.broad.statistics.testsRun).to.equal(32)
+    expect(broadOnly.focused).to.equal(undefined)
+
+    const missed = assessTreeCoverage(isSearchTree)
+    const failure = discoverTreeFailure(checksOnlyChildren, missed, {seed: 9})
+    expect(failure.broad.outcome).to.equal('counterexample')
+    expect(failure.focused).to.equal(undefined)
+    expect(() => discoverTreeFailure(isSearchTree, missed, {draws: 8, focusedDraws: 8})).to.throw(RangeError)
   })
 
   it('skips duplicate tracks and replays a shrunk insert that changes the current track', () => {
