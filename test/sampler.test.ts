@@ -5,8 +5,11 @@ import {
   RandomSampler,
   BiasedSampler,
   CachedSampler,
-  DedupingSampler
+  DedupingSampler,
+  streamSamples
 } from '../src/strategies/Sampler.js'
+import type {Arbitrary} from '../src/arbitraries/Arbitrary.js'
+import type {FluentPick} from '../src/arbitraries/types.js'
 const {expect} = chai
 
 describe('Sampler', () => {
@@ -111,6 +114,16 @@ describe('Sampler', () => {
   })
 
   describe('CachedSampler', () => {
+    it('separates batch policies and protects the cached array from mutation', () => {
+      const sampler = new CachedSampler(new RandomSampler({generator: () => 0.5}))
+      const arbitrary = fc.integer(0, 100)
+      sampler.sample(arbitrary, 5).pop()
+
+      expect(sampler.sample(arbitrary, 5)).to.have.length(5)
+      expect(sampler.sampleUnique(arbitrary, 5).map(pick => pick.value)).to.deep.equal([50])
+      expect(sampler.sampleWithBias(arbitrary, 5).map(pick => pick.value)).to.deep.equal([0, 50, 100, 50, 50])
+    })
+
     it('should cache samples from the same arbitrary', () => {
       const baseSampler = new RandomSampler()
       const cachedSampler = new CachedSampler(baseSampler)
@@ -153,6 +166,31 @@ describe('Sampler', () => {
 
       const generator = cachedSampler.getGenerator()
       expect(generator).to.be.a('function')
+    })
+  })
+
+  describe('streaming', () => {
+    it('keeps custom batch implementations in the streaming adapter', () => {
+      class CustomSampler extends RandomSampler {
+        override sample<A>(arbitrary: Arbitrary<A>): FluentPick<A>[] {
+          return arbitrary.sample(1, () => 0.9)
+        }
+      }
+      const custom = new CustomSampler({generator: () => 0.1})
+      const sampler = new CachedSampler(custom)
+      expect([...streamSamples(sampler, fc.integer(0, 99), 50)].map(pick => pick.value)).to.deep.equal([90])
+    })
+
+    it('preserves distinct values in a hash collision while yielding in draw order', () => {
+      const max = 2 ** 32
+      const arbitrary = fc.integer(0, max)
+      const random = () => {
+        const draws = [0, 1.5 / (max + 1), (max + 0.5) / (max + 1)]
+        return () => draws.shift() ?? 0
+      }
+      const sampler = new DedupingSampler(new RandomSampler({generator: random()}))
+      expect([...streamSamples(sampler, arbitrary, 3)].map(pick => pick.value)).to.deep.equal([0, 1, max])
+      expect(arbitrary.sampleUnique(3, [], random()).map(pick => pick.value)).to.deep.equal([0, max, 1])
     })
   })
 

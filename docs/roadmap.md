@@ -60,6 +60,12 @@ The generator laws now check the values a shrink actually produces. An exact non
 
 ## 7. Stop generating when an ordinary check ends
 
-Measure how much input generation happens before an early failure, at a strict iteration limit, and on a passing check. Stream complete tuples through the standard samplers while preserving corner priority, deduplication, pick provenance, and the budgets in the public API. Test custom sampler compatibility and seeded shrinking. Compare failing and passing workloads with the eager runner at matched evaluation limits.
+Ordinary universal checks now draw one input or complete tuple at a time through the standard samplers. They evaluate corner tuples first, deduplicate in draw order when requested, and stop drawing at a counterexample or a strict iteration limit. Custom batch samplers and the nested explorer retain their existing sampling paths. The batch cache separates random, biased, and unique samples. A one-check seed override also leaves the configured seed available for later checks. [Strategy contract](customizable-strategies.md)
+
+Across seven profiled batches of 80 checks with a 5,000-input budget, early failures and three-iteration checks consumed zero random draws after streaming. The eager runner made 8,394,960 draws for each workload. Median batch time fell from 100.9 ms to 1.0 ms for immediate failures and from 80.9 ms to 0.7 ms at the strict cap. On the passing workload, both versions performed 408,240 evaluations and drew 1,219,680 random values, with medians of 26.9 ms and 27.3 ms. Run the benchmark with `npm run build` and `node --cpu-prof scripts/benchmark-streaming-tuples.mjs`. [Benchmark](../scripts/benchmark-streaming-tuples.mjs)
+
+## 8. Cover the full support of wide integer ranges
+
+The default generator passes 32 random bits to `integer()`, whose default range needs 54 bits. In a seeded 1,000-draw probe every value had residue 1 modulo `2^22`. Filtering those draws for even integers yielded no test cases. Give wide safe-integer ranges enough entropy to reach their values. Verify boundary cases, parity, residue coverage, seeded replay, and the cost of small and wide draws.
 
 Full Monte Carlo Tree Search remains a research item. The bounded first-fit pilot establishes a role for exact quantified testing on small domains. A more complex search should show a repeatable benefit over the existing search before it changes the default.

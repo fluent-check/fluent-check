@@ -36,6 +36,11 @@ The system SHALL support seed-based reproducibility.
 - **THEN** earlier checks SHALL NOT change its initial filter estimates or experimental boundary observations
 - **AND** a nested check SHALL preserve the outer check's current state
 
+#### Scenario: Override the seed for one check
+- **WHEN** `check({seed})` overrides a strategy's configured seed
+- **THEN** that check SHALL use the supplied seed
+- **AND** later checks SHALL retain the strategy's configured seed
+
 ### Requirement: Custom Generator Support
 
 The system SHALL provide `withGenerator(builder, seed?)` for using custom PRNGs.

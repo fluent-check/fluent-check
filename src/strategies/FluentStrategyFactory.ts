@@ -427,7 +427,7 @@ export class FluentStrategyFactory<Rec extends StrategyBindings = StrategyBindin
     return this
   }
 
-  /** Draws fresh tuples for multiple universal bindings and preserves nested existential evaluation. */
+  /** Draws fresh universal inputs on demand and preserves nested existential evaluation. */
   withTupleExploration() {
     this.explorerFactory = undefined
     return this
@@ -492,8 +492,8 @@ export class FluentStrategyFactory<Rec extends StrategyBindings = StrategyBindin
   /**
    * Builds the random generator based on configuration.
    */
-  private buildRandomGenerator(): FluentRandomGenerator {
-    return new FluentRandomGenerator(this._rngBuilder, this.rngSeed)
+  private buildRandomGenerator(builder = this._rngBuilder, seed = this.rngSeed): FluentRandomGenerator {
+    return new FluentRandomGenerator(builder, seed)
   }
 
   /**
@@ -545,8 +545,10 @@ export class FluentStrategyFactory<Rec extends StrategyBindings = StrategyBindin
    * Builds a sampler with a new random generator.
    * Useful for standalone explorer usage.
    */
-  buildStandaloneSampler(): { sampler: Sampler; randomGenerator: FluentRandomGenerator } {
-    const randomGenerator = this.buildRandomGenerator()
+  buildStandaloneSampler(
+    builder?: (seed: number) => () => number, seed?: number
+  ): { sampler: Sampler; randomGenerator: FluentRandomGenerator } {
+    const randomGenerator = this.buildRandomGenerator(builder, seed)
     return {
       sampler: this.buildSampler(randomGenerator),
       randomGenerator

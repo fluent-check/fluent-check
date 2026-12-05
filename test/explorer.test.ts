@@ -213,6 +213,42 @@ describe('Explorer', () => {
   })
 
   describe('TupleSamplingExplorer', () => {
+    it('draws only the failing input for single and multi-binding checks', () => {
+      let draws = 0
+      const config = fc.strategy().withSampleSize(1_000).withRandomGenerator(() => () => {
+        draws++
+        return 0.25
+      })
+      const single = fc.scenario().config(config).forall('x', fc.integer(0, 100))
+      expect(single.then(() => false).check().outcome).to.equal('counterexample')
+      expect(draws).to.equal(1)
+
+      draws = 0
+      expect(single.forall('y', fc.integer(0, 100)).then(() => false).check().outcome).to.equal('counterexample')
+      expect(draws).to.equal(2)
+    })
+
+    it('honors a stricter iteration cap before drawing another tuple', () => {
+      let draws = 0
+      const result = fc.scenario().config(fc.strategy().withSampleSize(1_000).withMaxIterations(3)
+        .withRandomGenerator(() => () => { draws++; return 0.25 }))
+        .forall('x', fc.integer(0, 100)).forall('y', fc.integer(0, 100)).then(() => true).check()
+
+      expect(result.outcome).to.equal('exhausted')
+      expect(result.statistics.testsRun).to.equal(3)
+      expect(draws).to.equal(6)
+    })
+
+    it('evaluates a biased corner before drawing random tuples', () => {
+      let draws = 0
+      const config = fc.strategies.default.withoutShrinking()
+        .withRandomGenerator(() => () => { draws++; return 0.25 })
+      const result = fc.scenario().config(config).forall('x', fc.integer(0, 100)).forall('y', fc.integer(0, 100))
+        .then(({x, y}) => x !== 0 || y !== 0).check()
+      expect(result.example).to.deep.equal({x: 0, y: 0})
+      expect(draws).to.equal(0)
+    })
+
     it('uses the full budget for fresh tuples even with five bindings', () => {
       const seen = new Set<number>()
       const input = fc.integer(0, 1_000_000)

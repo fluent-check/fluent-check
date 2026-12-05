@@ -7,12 +7,12 @@ Strategies control how scenarios explore inputs, shrink failures, and collect st
 `FluentStrategyFactory` (returned by `fc.strategy()` or the presets under `fc.strategies`) exposes:
 
 - `withSampleSize(n)` – number of test cases (default 1000)
-- `withTupleExploration()` – draw fresh tuples for multi-binding universal checks (default)
+- `withTupleExploration()` – draw fresh universal inputs on demand (default)
 - `withNestedExploration()` – use the original Cartesian product of per-binding samples
 - `withExhaustive()` – decide a property by visiting explicit finite domains in quantifier order
 - `withoutReplacement()` – dedupe generated values
 - `withBias()` – prioritize corner cases
-- `usingCache()` – reuse generated samples for efficiency
+- `usingCache()` – reuse batch samples within the same sampling policy
 - `withShrinking(shrinkSize?)` – enable per-arbitrary shrinking (default 500)
 - `withoutShrinking()` – disable shrinking (faster, less-informative counterexamples)
 - `withDetailedStatistics()` – collect per-arbitrary distributions, histograms, and corner-case coverage
@@ -22,7 +22,7 @@ Strategies control how scenarios explore inputs, shrink failures, and collect st
   - `withConfidence(level)` – use independent universal draws and stop once the threshold test reaches the target
   - `withMinConfidence(level)` – if confidence is still low at `sampleSize`, continue (requires `withMaxIterations(...)`)
   - `withPassRateThreshold(threshold)` – pass-rate threshold for the one-sided test (default 0.999)
-  - `withMaxIterations(count)` – safety cap when continuing past `sampleSize`
+  - `withMaxIterations(count)` – cap property evaluations, including when confidence mode continues past `sampleSize`
   - `withConfidenceCheckInterval(interval)` – how often confidence is evaluated (default 100 tests)
 
 Attach a strategy to any scenario or property with `.config(...)`. The last strategy in the chain wins.
@@ -101,9 +101,9 @@ fc.scenario()
   .check()
 ```
 
-`FluentResult.seed` records the seed. Pass it to `check({seed})` with the same strategy and stable generator callbacks to replay a check. Filter estimates start fresh on each check even when the same generator instance is reused. For seeds recorded before the switch to tuple sampling, use `withNestedExploration()` to recover the previous multi-binding sampling schedule.
+`FluentResult.seed` records the seed. Pass it to `check({seed})` with the same strategy and stable generator callbacks to replay a check. The override applies to that invocation. Filter estimates start fresh on each check even when the same generator instance is reused. Streaming can change the random generator state at the start of shrinking. Replay a seed on the library revision that recorded it when you need the same historical counterexample.
 
-Checks that contain `exists()` still evaluate bindings in quantifier order. Tuple sampling uses each arbitrary's original picks for shrinking. `withoutReplacement()` deduplicates complete tuples, and `withBias()` prioritizes up to eight corner tuples before random sampling. [Sampling benchmark](roadmap.md#2-improve-sampling-for-ordinary-universal-checks)
+Checks that contain `exists()` evaluate bindings in quantifier order. Streaming preserves each arbitrary's original picks for shrinking. `withoutReplacement()` deduplicates complete tuples, and `withBias()` prioritizes up to eight corner tuples before random sampling. Samplers that expose batch methods can still supply the input sequence. [Sampling benchmark](roadmap.md#7-stop-generating-when-an-ordinary-check-ends)
 
 ## Reporting Controls
 

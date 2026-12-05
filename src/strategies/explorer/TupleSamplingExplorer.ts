@@ -4,6 +4,7 @@ import type {ExecutableScenario} from '../../ExecutableScenario.js'
 import type {QuantifierNode, Scenario} from '../../Scenario.js'
 import type {StatisticsContext} from '../../statistics.js'
 import type {Sampler} from '../Sampler.js'
+import {streamSamples} from '../Sampler.js'
 import type {BoundTestCase} from '../types.js'
 import {NestedLoopExplorer} from './NestedLoopExplorer.js'
 import {recordArbitrarySample} from './recordArbitrarySample.js'
@@ -75,7 +76,7 @@ class BindingTuple extends Arbitrary<BindingPicks> {
   }
 }
 
-/** Draws fresh complete tuples for multiple universal bindings, preserving nested existential evaluation. */
+/** Draws universal inputs on demand and preserves nested existential evaluation. */
 export class TupleSamplingExplorer<Rec extends {}> extends NestedLoopExplorer<Rec> {
   override explore(
     scenario: ExecutableScenario<Rec> | Scenario<Rec>,
@@ -87,13 +88,13 @@ export class TupleSamplingExplorer<Rec extends {}> extends NestedLoopExplorer<Re
     progressCallback?: ProgressCallback
   ): ExplorationResult<Rec> {
     const executable = this.toExecutableScenario(scenario)
-    if (executable.hasExistential || executable.quantifiers.length <= 1 || budget.maxTests <= 0) {
+    if (executable.hasExistential || executable.quantifiers.length === 0 || budget.maxTests <= 0) {
       return super.explore(executable, property, sampler, budget, statisticsContext, detailedStatisticsEnabled,
         progressCallback)
     }
 
     const bindings = executable.nodes.filter((node): node is QuantifierNode => node.type === 'forall')
-    const tuple = new BindingTuple(bindings.map(binding => binding.arbitrary), Math.min(8, budget.maxTests - 1))
+    const single = bindings.length === 1 ? bindings[0] : undefined
     const ctx = this.createTraversalContext(
       executable, property, budget, new Map(), statisticsContext, detailedStatisticsEnabled, progressCallback
     )
@@ -102,23 +103,47 @@ export class TupleSamplingExplorer<Rec extends {}> extends NestedLoopExplorer<Re
       if (name === '__proto__') Object.defineProperty(testCase, name, {value: undefined, enumerable: true, writable: true})
     }
 
-    for (const {value} of sampler.sample(tuple, budget.maxTests)) {
-      const budgetOutcome = this.ensureBudget(ctx)
-      if (budgetOutcome !== null) return this.toExplorationResult(budgetOutcome, ctx)
+    const bind = (binding: QuantifierNode, pick: FluentPick<unknown>) => {
+      testCase[binding.name] = pick
+      if (detailedStatisticsEnabled && statisticsContext !== undefined) {
+        recordArbitrarySample(statisticsContext, binding.name, pick.value, binding.arbitrary)
+      }
+    }
 
-      for (let index = 0; index < bindings.length; index++) {
-        const binding = bindings[index]
-        const pick = value[index]
-        if (binding === undefined || pick === undefined) break
-        testCase[binding.name] = pick
-        if (detailedStatisticsEnabled && statisticsContext !== undefined) {
-          recordArbitrarySample(statisticsContext, binding.name, pick.value, binding.arbitrary)
+    const samples = (single === undefined
+      ? streamSamples(sampler, new BindingTuple(bindings.map(binding => binding.arbitrary),
+        Math.min(8, budget.maxTests - 1)), budget.maxTests)
+      : streamSamples(sampler, single.arbitrary, budget.maxTests))[Symbol.iterator]()
+    let ended = false
+    try {
+      while (ctx.state.testsRun < budget.maxTests) {
+        const budgetOutcome = this.ensureBudget(ctx)
+        if (budgetOutcome !== null) return this.toExplorationResult(budgetOutcome, ctx)
+
+        const next = samples.next()
+        if (next.done === true) {
+          ended = true
+          break
+        }
+
+        if (single !== undefined) {
+          bind(single, next.value)
+        } else {
+          const picks = next.value.value as BindingPicks
+          for (let index = 0; index < bindings.length; index++) {
+            const binding = bindings[index]
+            const pick = picks[index]
+            if (binding === undefined || pick === undefined) throw new Error(`Missing sampled value at index ${index}`)
+            bind(binding, pick)
+          }
+        }
+
+        if (ctx.evaluator(testCase as BoundTestCase<Rec>, ctx.state) === 'failed') {
+          return this.toExplorationResult(ctx.outcomes.fail(testCase as BoundTestCase<Rec>), ctx)
         }
       }
-
-      if (ctx.evaluator(testCase as BoundTestCase<Rec>, ctx.state) === 'failed') {
-        return this.toExplorationResult(ctx.outcomes.fail(testCase as BoundTestCase<Rec>), ctx)
-      }
+    } finally {
+      if (!ended) samples.return?.()
     }
 
     const outcome = ctx.state.testsPassed === 0 ? ctx.outcomes.inconclusive(false) : ctx.outcomes.pass()

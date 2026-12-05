@@ -42,14 +42,6 @@ export function prepareCheckExecution<Rec extends {}>(
     (strategyFactory as FluentStrategyFactory<Rec> | undefined) ??
     new FluentStrategyFactory<Rec>().defaultStrategy()
 
-  // Configure RNG on the factory before building
-  if (rngBuilder !== undefined) {
-    factory.withRandomGenerator(rngBuilder, options?.seed ?? seed)
-  } else if (options?.seed !== undefined) {
-    // If no specific builder configured, use factory defaults but override seed
-    factory.withRandomGenerator(factory.rngBuilder, options.seed)
-  }
-
   // Build components from factory
   const executableScenario = createExecutableScenario(scenario)
   const {targetConfidence, minConfidence, passRateThreshold} = factory.configuration
@@ -58,7 +50,7 @@ export function prepareCheckExecution<Rec extends {}>(
   const explorer = factory.buildExplorer(statisticalMode)
   const shrinker = factory.buildShrinker()
   const shrinkBudget = factory.buildShrinkBudget()
-  const {sampler, randomGenerator} = factory.buildStandaloneSampler()
+  const {sampler, randomGenerator} = factory.buildStandaloneSampler(rngBuilder, options?.seed ?? seed)
 
   const explorationBudget: ExplorationBudget = {
     maxTests: factory.configuration.sampleSize ?? 1000,

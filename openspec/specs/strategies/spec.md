@@ -253,9 +253,9 @@ The system SHALL allow configuring which Explorer implementation to use.
 
 #### Scenario: Default explorer
 - **WHEN** no explorer is explicitly configured
-- **THEN** the checker SHALL use tuple sampling for scenarios with multiple universal bindings
+- **THEN** the checker SHALL use tuple sampling for scenarios with one or more universal bindings
 - **AND** scenarios with existential quantifiers SHALL use nested exploration
-- **AND** scenarios with zero or one binding SHALL use the existing evaluator and sampler
+- **AND** scenarios with zero bindings SHALL use the existing evaluator and sampler
 
 ### Requirement: Sampler Interface
 
@@ -286,6 +286,11 @@ The system SHALL provide a `Sampler` interface for generating samples from arbit
 - **THEN** statistics collection SHALL occur at the appropriate layer
 - **AND** deduplication SHALL be counted before filtering
 - **AND** cache hits vs. generations SHALL be distinguishable (in Debug mode)
+
+#### Scenario: Optional streaming sampler
+- **WHEN** a sampler provides `sampleStream()`
+- **THEN** the universal explorer MAY pull inputs from it on demand
+- **AND** custom samplers without a stream SHALL keep their batch behavior
 
 ### Requirement: Random Sampler
 
@@ -684,7 +689,7 @@ The system SHALL integrate statistics configuration with strategy presets.
 
 ### Requirement: Tuple Sampling Explorer
 
-The system SHALL provide an explorer that draws fresh complete tuples for scenarios with multiple universal bindings.
+The system SHALL provide an explorer that draws fresh complete tuples for scenarios with one or more universal bindings.
 
 #### Scenario: Multiple universal bindings
 - **WHEN** a scenario has multiple `forall` bindings and no `exists` bindings
@@ -701,6 +706,10 @@ The system SHALL provide an explorer that draws fresh complete tuples for scenar
 - **WHEN** a tuple falsifies a property
 - **THEN** the scenario SHALL preserve each binding's original pick for shrinking
 - **AND** the resulting counterexample SHALL still falsify the property
+
+#### Scenario: Stop drawing at a decision
+- **WHEN** a universal check reaches a counterexample or its evaluation limit
+- **THEN** built-in streaming samplers SHALL produce no further test inputs
 
 ### Requirement: Exhaustive Quantified Search
 

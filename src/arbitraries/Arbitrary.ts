@@ -1,4 +1,4 @@
-import type {ArbitrarySize, FluentPick, ShrinkIterator, ShrinkIteratorOptions, XOR} from './types.js'
+import type {ArbitrarySize, FluentPick, SamplingOptions, ShrinkIterator, ShrinkIteratorOptions, XOR} from './types.js'
 import {ChainedArbitrary, FilteredArbitrary, MappedArbitrary, NoArbitrary} from './internal.js'
 import {stringify, stringToHash} from './util.js'
 
@@ -90,6 +90,38 @@ export abstract class Arbitrary<A> {
     return picks
   }
 
+  /** Draws one accepted sample at a time. Custom batch methods remain available as a fallback. */
+  sampleStream(sampleSize: number, generator: () => number, options: SamplingOptions = {}): Iterable<FluentPick<A>> {
+    const {biased, unique} = options
+    if (unique === true && (this.sampleUnique !== Arbitrary.prototype.sampleUnique ||
+        (biased === true && this.sampleUniqueWithBias !== Arbitrary.prototype.sampleUniqueWithBias))) {
+      return biased === true ? this.sampleUniqueWithBias(sampleSize, generator)
+        : this.sampleUnique(sampleSize, [], generator)
+    }
+    if (unique !== true && (this.sample !== Arbitrary.prototype.sample ||
+        (biased === true && this.sampleWithBias !== Arbitrary.prototype.sampleWithBias))) {
+      return biased === true ? this.sampleWithBias(sampleSize, generator) : this.sample(sampleSize, generator)
+    }
+
+    return unique === true ? this.uniqueDraws(sampleSize, biased === true ? undefined : [], generator)
+      : this.randomDraws(sampleSize, generator, biased === true)
+  }
+
+  private leadingCorners(sampleSize: number): FluentPick<A>[] {
+    const corners = this.cornerCases()
+    return corners.length < sampleSize ? corners : []
+  }
+
+  private *randomDraws(sampleSize: number, generator: () => number, biased: boolean): Iterable<FluentPick<A>> {
+    const leading = biased ? this.leadingCorners(sampleSize) : []
+    yield* leading
+    for (let index = leading.length; index < sampleSize; index++) {
+      const pick = this.pick(generator)
+      if (pick === undefined) return
+      yield pick
+    }
+  }
+
   /**
    * Returns a sample of picks of a given size without replacement. Sample will
    * not contain repeated values. Corner cases are not taken into account.
@@ -98,28 +130,50 @@ export abstract class Arbitrary<A> {
    */
   sampleUnique(sampleSize = 10, cornerCases: FluentPick<A>[] = [],
     generator: () => number = Math.random): FluentPick<A>[] {
+    const draws = this.uniqueDraws(sampleSize, cornerCases, generator)
+    let next = draws.next()
+    while (next.done !== true) next = draws.next()
+
+    // Preserve the batch API's hash-bucket order for existing callers.
+    const result: FluentPick<A>[] = []
+    for (const bucket of next.value.values()) {
+      if (Array.isArray(bucket)) result.push(...bucket)
+      else result.push(bucket)
+    }
+    return result
+  }
+
+  private *uniqueDraws(
+    sampleSize: number,
+    cornerCases: readonly FluentPick<A>[] | undefined,
+    generator: () => number
+  ): Generator<FluentPick<A>, Map<number, FluentPick<A> | FluentPick<A>[]>> {
     const hash = this.hashCode()
     const eq = this.equals()
 
-    // Hash buckets: Map from hash code to array of picks with that hash
-    const buckets = new Map<number, FluentPick<A>[]>()
+    // Most hashes are unique, so allocate a bucket array only on a collision.
+    const buckets = new Map<number, FluentPick<A> | FluentPick<A>[]>()
     let resultSize = 0
 
-    const add = (pick: FluentPick<A>): void => {
+    const add = (pick: FluentPick<A>): boolean => {
       const h = hash(pick.value)
       const bucket = buckets.get(h)
-      if (bucket !== undefined) {
-        if (bucket.some(existing => eq(existing.value, pick.value))) return
+      if (bucket === undefined) {
+        buckets.set(h, pick)
+      } else if (Array.isArray(bucket)) {
+        if (bucket.some(existing => eq(existing.value, pick.value))) return false
         bucket.push(pick)
       } else {
-        buckets.set(h, [pick])
+        if (eq(bucket.value, pick.value)) return false
+        buckets.set(h, [bucket, pick])
       }
       resultSize++
+      return true
     }
 
     // Add corner cases first
-    for (const cc of cornerCases) {
-      add(cc)
+    for (const cc of cornerCases ?? this.leadingCorners(sampleSize)) {
+      if (add(cc)) yield cc
     }
 
     const initialSize = this.size()
@@ -143,27 +197,20 @@ export abstract class Arbitrary<A> {
     while (resultSize < bagSize) {
       if (attempts >= maxAttempts || noProgress >= maxNoProgress) break
 
-      const before = resultSize
       const r = this.pick(generator)
       attempts++
       if (r === undefined) break
 
-      add(r)
-
-      if (resultSize === before) noProgress++
-      else noProgress = 0
+      const added = add(r)
+      noProgress = added ? 0 : noProgress + 1
 
       if (initialSize.type !== 'exact') {
         bagSize = Math.min(sampleSize, this.sampleSizeEstimate())
       }
+      if (added) yield r
     }
 
-    // Flatten buckets to array
-    const result: FluentPick<A>[] = []
-    for (const bucket of buckets.values()) {
-      result.push(...bucket)
-    }
-    return result
+    return buckets
   }
 
   protected sampleSizeEstimate(): number {

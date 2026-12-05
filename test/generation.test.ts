@@ -52,6 +52,16 @@ describe('Generation tests', () => {
     expect(arbitrary.sample(12, prng(1))).not.to.deep.equal(arbitrary.sample(12, prng(2)))
   })
 
+  it('does not replace the configured seed with a one-check override', () => {
+    const strategy = fc.strategy().withSampleSize(1).withRandomGenerator(prng, 17)
+    const scenario = fc.scenario().config(strategy).forall('x', fc.integer(0, 100)).then(() => false)
+    const first = scenario.check()
+    expect(scenario.check({seed: 9999}).seed).to.equal(9999)
+    const replay = scenario.check()
+    expect(replay.seed).to.equal(17)
+    expect(replay.example).to.deep.equal(first.example)
+  })
+
   it('rejects partial arrays when an element arbitrary runs out of picks', () => {
     const arbitrary = fc.array(fc.integer(0, 9).filter(x => x === 8), 2, 2)
     expect(arbitrary.pick(() => 0)).to.equal(undefined)

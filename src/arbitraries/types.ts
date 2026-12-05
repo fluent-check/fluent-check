@@ -10,6 +10,11 @@ export type FluentPick<V> = {
   preMapValue?: unknown
 }
 
+export interface SamplingOptions {
+  readonly biased?: boolean
+  readonly unique?: boolean
+}
+
 export type ExactSize = {
   type: 'exact'
   value: number

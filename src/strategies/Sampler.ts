@@ -1,11 +1,19 @@
-import type {Arbitrary, FluentPick} from '../arbitraries/index.js'
+import type {Arbitrary, FluentPick, SamplingOptions} from '../arbitraries/index.js'
 import {FluentRandomGenerator} from '../arbitraries/index.js'
 
-const uniqueWithBias = <A>(
-  arbitrary: Arbitrary<A>,
-  count: number,
-  generator: () => number
-): FluentPick<A>[] => arbitrary.sampleUniqueWithBias(count, generator)
+function sampleBatch<A>(sampler: Sampler, arbitrary: Arbitrary<A>, count: number, options: SamplingOptions) {
+  if (options.unique === true) {
+    return options.biased === true ? arbitrary.sampleUniqueWithBias(count, sampler.getGenerator())
+      : sampler.sampleUnique(arbitrary, count)
+  }
+  return options.biased === true ? sampler.sampleWithBias(arbitrary, count) : sampler.sample(arbitrary, count)
+}
+
+export function streamSamples<A>(
+  sampler: Sampler, arbitrary: Arbitrary<A>, count: number, options: SamplingOptions = {}
+): Iterable<FluentPick<A>> {
+  return sampler.sampleStream?.(arbitrary, count, options) ?? sampleBatch(sampler, arbitrary, count, options)
+}
 
 const resolveGenerator = (config: SamplerConfig = {}): (() => number) => {
   if (config.generator !== undefined) return config.generator
@@ -44,6 +52,9 @@ export interface SamplerConfig {
  * and better testability.
  */
 export interface Sampler {
+  /** Optional lazy sampling. Explorer callers can fall back to the existing batch methods. */
+  sampleStream?<A>(arbitrary: Arbitrary<A>, count: number, options?: SamplingOptions): Iterable<FluentPick<A>>
+
   /**
    * Samples values from an arbitrary.
    *
@@ -105,6 +116,11 @@ export class RandomSampler implements Sampler {
     return arbitrary.sampleUnique(count, [], this.generator)
   }
 
+  sampleStream<A>(arbitrary: Arbitrary<A>, count: number, options: SamplingOptions = {}): Iterable<FluentPick<A>> {
+    if (this.constructor !== RandomSampler) return sampleBatch(this, arbitrary, count, options)
+    return arbitrary.sampleStream(count, this.generator, options)
+  }
+
   getGenerator(): () => number {
     return this.generator
   }
@@ -133,13 +149,21 @@ export class BiasedSampler implements Sampler {
   }
 
   sampleUnique<A>(arbitrary: Arbitrary<A>, count: number): FluentPick<A>[] {
-    return uniqueWithBias(arbitrary, count, this.baseSampler.getGenerator())
+    return arbitrary.sampleUniqueWithBias(count, this.getGenerator())
+  }
+
+  sampleStream<A>(arbitrary: Arbitrary<A>, count: number, options: SamplingOptions = {}): Iterable<FluentPick<A>> {
+    if (this.constructor !== BiasedSampler) return sampleBatch(this, arbitrary, count, options)
+    if (options.unique === true) return arbitrary.sampleStream(count, this.getGenerator(), {biased: true, unique: true})
+    return streamSamples(this.baseSampler, arbitrary, count, {biased: true})
   }
 
   getGenerator(): () => number {
     return this.baseSampler.getGenerator()
   }
 }
+
+type BatchMethod = 'sample' | 'sampleWithBias' | 'sampleUnique'
 
 /**
  * Decorator that caches samples from an arbitrary.
@@ -148,7 +172,7 @@ export class BiasedSampler implements Sampler {
  * returns the cached result instead of generating new samples.
  */
 export class CachedSampler implements Sampler {
-  private readonly cache = new Map<Arbitrary<unknown>, FluentPick<unknown>[]>()
+  private readonly cache = new WeakMap<Arbitrary<unknown>, Partial<Record<BatchMethod, FluentPick<unknown>[]>>>()
 
   /**
    * Creates a new CachedSampler that wraps another sampler.
@@ -162,33 +186,42 @@ export class CachedSampler implements Sampler {
    *
    * @param arbitrary - The arbitrary to sample from
    * @param count - Maximum number of samples to generate
-   * @param sampleFn - Function to call on the base sampler if not cached
+   * @param method - Batch policy to call on the base sampler if not cached
    * @returns Array of sampled values
    */
   private sampleAndCache<A>(
-    arbitrary: Arbitrary<A>,
-    count: number,
-    sampleFn: () => FluentPick<A>[]
+    arbitrary: Arbitrary<A>, count: number, method: BatchMethod
   ): FluentPick<A>[] {
-    const cached = this.cache.get(arbitrary)
+    let byMethod = this.cache.get(arbitrary)
+    if (byMethod === undefined) {
+      byMethod = {}
+      this.cache.set(arbitrary, byMethod)
+    }
+    const cached = byMethod[method]
     if (cached !== undefined && cached.length >= count) {
       return cached.slice(0, count) as FluentPick<A>[]
     }
-    const samples = sampleFn()
-    this.cache.set(arbitrary, samples)
+    const samples = this.baseSampler[method](arbitrary, count)
+    byMethod[method] = samples.slice()
     return samples
   }
 
   sample<A>(arbitrary: Arbitrary<A>, count: number): FluentPick<A>[] {
-    return this.sampleAndCache(arbitrary, count, () => this.baseSampler.sample(arbitrary, count))
+    return this.sampleAndCache(arbitrary, count, 'sample')
   }
 
   sampleWithBias<A>(arbitrary: Arbitrary<A>, count: number): FluentPick<A>[] {
-    return this.sampleAndCache(arbitrary, count, () => this.baseSampler.sampleWithBias(arbitrary, count))
+    return this.sampleAndCache(arbitrary, count, 'sampleWithBias')
   }
 
   sampleUnique<A>(arbitrary: Arbitrary<A>, count: number): FluentPick<A>[] {
-    return this.sampleAndCache(arbitrary, count, () => this.baseSampler.sampleUnique(arbitrary, count))
+    return this.sampleAndCache(arbitrary, count, 'sampleUnique')
+  }
+
+  sampleStream<A>(arbitrary: Arbitrary<A>, count: number, options: SamplingOptions = {}): Iterable<FluentPick<A>> {
+    if (this.constructor !== CachedSampler) return sampleBatch(this, arbitrary, count, options)
+    // An explorer can stop after any prefix. Only batch sampling populates the cache.
+    return streamSamples(this.baseSampler, arbitrary, count, options)
   }
 
   getGenerator(): () => number {
@@ -215,11 +248,17 @@ export class DedupingSampler implements Sampler {
   }
 
   sampleWithBias<A>(arbitrary: Arbitrary<A>, count: number): FluentPick<A>[] {
-    return uniqueWithBias(arbitrary, count, this.baseSampler.getGenerator())
+    return arbitrary.sampleUniqueWithBias(count, this.getGenerator())
   }
 
   sampleUnique<A>(arbitrary: Arbitrary<A>, count: number): FluentPick<A>[] {
     return this.baseSampler.sampleUnique(arbitrary, count)
+  }
+
+  sampleStream<A>(arbitrary: Arbitrary<A>, count: number, options: SamplingOptions = {}): Iterable<FluentPick<A>> {
+    if (this.constructor !== DedupingSampler) return sampleBatch(this, arbitrary, count, options)
+    if (options.biased === true) return arbitrary.sampleStream(count, this.getGenerator(), {biased: true, unique: true})
+    return streamSamples(this.baseSampler, arbitrary, count, {unique: true})
   }
 
   getGenerator(): () => number {
