@@ -18,6 +18,7 @@ class NoArbitraryClass extends Arbitrary<any> {
   override size(): ExactSize { return exactSize(0) }
   override sampleWithBias(): FluentPick<any>[] { return [] }
   override sample(): FluentPick<any>[] { return [] }
+  override enumerate() { return [] }
   override map(_: (a: any) => any) { return NoArbitrary }
   // filter() inherited from Arbitrary - returns FilteredArbitrary (EstimatedSizeArbitrary)
   // suchThat() inherited from Arbitrary - calls filter()

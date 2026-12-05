@@ -40,6 +40,7 @@ export {
   type ExplorationPassed,
   type ExplorationFailed,
   type ExplorationExhausted,
+  type ExplorationProven,
   type BoundTestCase
 } from './strategies/Explorer.js'
 export {type ShrinkingStrategy} from './strategies/types.js'

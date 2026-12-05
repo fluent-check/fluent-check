@@ -18,6 +18,16 @@ export class ArbitraryInteger extends Arbitrary<number> {
     return {value, original: value}
   }
 
+  override enumerate(): Iterable<FluentPick<number>> | undefined {
+    const {min, max} = this
+    if (!Number.isSafeInteger(min) || !Number.isSafeInteger(max)) return undefined
+    return {
+      *[Symbol.iterator]() {
+        for (let value = min; value <= max; value++) yield {value, original: value}
+      }
+    }
+  }
+
   override cornerCases() {
     const middle = Math.round((this.min + this.max) / 2)
     const ccs = [... new Set(this.min < 0 && this.max > 0 ?

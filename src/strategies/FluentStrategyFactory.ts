@@ -7,6 +7,7 @@ import {SequentialExecutionStrategy, type ExecutionStrategy} from './ExecutionSt
 import {StandardShrinkStrategy, NoShrinkStrategy, type ShrinkStrategy} from './ShrinkStrategy.js'
 import {NestedLoopExplorer, type Explorer} from './Explorer.js'
 import {TupleSamplingExplorer} from './explorer/TupleSamplingExplorer.js'
+import {ExhaustiveExplorer} from './explorer/ExhaustiveExplorer.js'
 import {PerArbitraryShrinker, NoOpShrinker, type Shrinker, type ShrinkBudget} from './Shrinker.js'
 import {Verbosity} from '../statistics.js'
 import type {ShrinkingStrategy} from './types.js'
@@ -430,6 +431,13 @@ export class FluentStrategyFactory<Rec extends StrategyBindings = StrategyBindin
   /** Draws fresh tuples for multiple universal bindings and preserves nested existential evaluation. */
   withTupleExploration() {
     this.explorerFactory = <R extends StrategyBindings>() => new TupleSamplingExplorer<R>()
+    return this
+  }
+
+  /** Selects exact search over enumerable domains, bounded by the configured sample size. */
+  withExhaustive(enabled = true) {
+    if (!enabled) return this.withTupleExploration()
+    this.explorerFactory = <R extends StrategyBindings>() => new ExhaustiveExplorer<R>()
     return this
   }
 

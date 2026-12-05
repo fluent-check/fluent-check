@@ -11,6 +11,7 @@ export class ArbitraryConstant<A> extends Arbitrary<A> {
   override size(): ExactSize { return exactSize(1) }
   override pick(): FluentPick<A> { return {value: this.constant, original: this.constant} }
   override cornerCases() { return [this.pick()] }
+  override enumerate() { return [this.pick()] }
   override canGenerate(pick: FluentPick<A>) {
     return pick.value === this.constant
   }

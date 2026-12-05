@@ -12,6 +12,7 @@ export type {
   ExplorationPassed,
   ExplorationFailed,
   ExplorationExhausted,
+  ExplorationProven,
   DetailedExplorationStats,
   ProgressCallback,
   Explorer,

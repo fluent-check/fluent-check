@@ -4,6 +4,7 @@ export type {
   ExplorationPassed,
   ExplorationFailed,
   ExplorationExhausted,
+  ExplorationProven,
   DetailedExplorationStats
 } from './ExplorationResult.js'
 export type {ExplorationState} from './ExplorationState.js'

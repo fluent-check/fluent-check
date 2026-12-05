@@ -30,6 +30,11 @@ export class FluentReporter extends Error {
     const msg: string[] = []
     if (result.completion === 'exhausted') {
       msg.push(`\n\n${describeExhaustion(result)}`)
+    } else if (result.outcome === 'proven-fail') {
+      msg.push('\n\nThe finite-domain search proved the property false.')
+      if (Object.keys(result.example).length > 0) {
+        msg.push(`Failing universal bindings: ${JSON.stringify(result.example)}`)
+      }
     } else {
       msg.push('\n\nCounter-example:')
       msg.push(JSON.stringify(result.example, null, 2))

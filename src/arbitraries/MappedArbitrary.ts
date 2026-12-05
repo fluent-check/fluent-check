@@ -87,6 +87,17 @@ export class MappedArbitrary<A, B> extends Arbitrary<B> {
     return this.baseArbitrary.cornerCases().map(p => this.mapFluentPick(p))
   }
 
+  override enumerate(): Iterable<FluentPick<B>> | undefined {
+    const source = this.baseArbitrary.enumerate()
+    if (source === undefined) return undefined
+    const mapPick = (pick: FluentPick<A>) => this.mapFluentPick(pick)
+    return {
+      *[Symbol.iterator]() {
+        for (const pick of source) yield mapPick(pick)
+      }
+    }
+  }
+
   override shrink(initial: FluentPick<B>): Arbitrary<B> {
     const withBase = initial as {preMapValue?: A; original?: unknown}
     const baseValue = (withBase.preMapValue ?? withBase.original ?? initial.value) as A

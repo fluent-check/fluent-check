@@ -9,6 +9,7 @@ Strategies control how scenarios explore inputs, shrink failures, and collect st
 - `withSampleSize(n)` – number of test cases (default 1000)
 - `withTupleExploration()` – draw fresh tuples for multi-binding universal checks (default)
 - `withNestedExploration()` – use the original Cartesian product of per-binding samples
+- `withExhaustive()` – decide a property by visiting explicit finite domains in quantifier order
 - `withoutReplacement()` – dedupe generated values
 - `withBias()` – prioritize corner cases
 - `usingCache()` – reuse generated samples for efficiency
@@ -43,6 +44,24 @@ fc.scenario()
   .then(({x}) => x + 0 === x)
   .check({ logStatistics: true })
 ```
+
+## Finite-domain search
+
+`withExhaustive()` supports safe integer ranges, booleans, constants, `oneof`, mapped enumerable domains, and `empty()`. Custom arbitraries can provide `enumerate()`, a restartable iterable of `FluentPick` values that covers the generator's domain. The runner takes `withSampleSize(n)` as its predicate-evaluation limit and also bounds binding visits. It evaluates quantifiers in declaration order.
+
+```typescript
+const result = fc.scenario()
+  .config(fc.strategy().withExhaustive().withSampleSize(9))
+  .exists('capacity', fc.integer(1, 3))
+  .forall('job', fc.integer(1, 3))
+  .then(({capacity, job}) => capacity >= job)
+  .check()
+
+result.assertComplete()
+result.assertExample({capacity: 3})
+```
+
+Exact outcomes include `proven-pass` and `proven-fail`. When a single complete assignment supplies the evidence, the result can be a `witness` or `counterexample`. A mixed proof can report the leading existential bindings that witness success or the universal bindings that refute the property. A budget limit, unsupported domain, or decisive skipped tests yield `exhausted` with a `reason`. Use a stable property and stable arbitrary domains for replay.
 
 ## Preset Strategies
 

@@ -29,7 +29,6 @@ import type {
   QuantifierFrame,
   QuantifierSemantics,
   ProgressCallback,
-  PropertyEvaluation,
   TestCaseEvaluator
 } from './types/TraversalContext.js'
 import {TraversalOutcomeBuilder} from './builders/TraversalOutcomeBuilder.js'
@@ -164,6 +163,23 @@ export abstract class AbstractExplorer<Rec extends {}> implements Explorer<Rec> 
   }
 
   protected toExplorationResult(outcome: TraversalOutcome<Rec>, ctx: TraversalContext<Rec>): ExplorationResult<Rec> {
+    const baseResult = (() => {
+      switch (outcome.kind) {
+        case 'pass':
+          return ctx.results.passed(outcome.witness)
+        case 'fail':
+          return ctx.results.failed(outcome.counterexample)
+        case 'inconclusive':
+          return ctx.state.budgetExceeded || ctx.hasExistential || ctx.state.testsRun === ctx.state.skipped
+            ? ctx.results.exhausted()
+            : ctx.results.passed()
+      }
+    })()
+
+    return this.withDetailedStats(baseResult, ctx)
+  }
+
+  protected withDetailedStats(result: ExplorationResult<Rec>, ctx: TraversalContext<Rec>): ExplorationResult<Rec> {
     // Build detailed stats if context is available
     // Statistics inclusion rules:
     // - arbitraryStats: Only included if detailedStatisticsEnabled is true
@@ -194,20 +210,7 @@ export abstract class AbstractExplorer<Rec extends {}> implements Explorer<Rec> 
       }
     }
 
-    const baseResult = (() => {
-      switch (outcome.kind) {
-        case 'pass':
-          return ctx.results.passed(outcome.witness)
-        case 'fail':
-          return ctx.results.failed(outcome.counterexample)
-        case 'inconclusive':
-          return ctx.state.budgetExceeded || ctx.hasExistential || ctx.state.testsRun === ctx.state.skipped
-            ? ctx.results.exhausted()
-            : ctx.results.passed()
-      }
-    })()
-
-    return detailedStats !== undefined ? {...baseResult, detailedStats} : baseResult
+    return detailedStats !== undefined ? {...result, detailedStats} : result
   }
 
   protected createEvaluator(
@@ -225,16 +228,12 @@ export abstract class AbstractExplorer<Rec extends {}> implements Explorer<Rec> 
     )
     const hasThenNodes = nodes.some(node => node.type === 'then')
 
-    const callProgressCallback = (evalState: ExplorationState, lastResult?: PropertyEvaluation) => {
+    const callProgressCallback = (evalState: ExplorationState) => {
       if (progressCallback !== undefined && state !== undefined && budget !== undefined) {
         try {
-          // Calculate testsPassed: testsRun - skipped - (1 if last test failed, 0 otherwise)
-          // We track this approximately - actual count requires tracking pass/fail separately
-          // For progress purposes, this approximation is sufficient
-          const testsPassed = Math.max(0, evalState.testsRun - evalState.skipped - (lastResult === 'failed' ? 1 : 0))
           progressCallback({
             testsRun: evalState.testsRun,
-            testsPassed,
+            testsPassed: evalState.testsPassed,
             testsDiscarded: evalState.skipped,
             totalTests: budget.maxTests,
             elapsedMs: Date.now() - evalState.startTime
@@ -262,12 +261,12 @@ export abstract class AbstractExplorer<Rec extends {}> implements Explorer<Rec> 
             } else {
               evalState.testsFailed += 1
             }
-            callProgressCallback(evalState, result)
+            callProgressCallback(evalState)
             return result
           } catch (e) {
             if (this.isPreconditionFailure(e)) {
               evalState.skipped += 1
-              callProgressCallback(evalState, 'skipped')
+              callProgressCallback(evalState)
               return 'skipped'
             }
             throw e
@@ -298,12 +297,12 @@ export abstract class AbstractExplorer<Rec extends {}> implements Explorer<Rec> 
           } else {
             evalState.testsFailed += 1
           }
-          callProgressCallback(evalState, result)
+          callProgressCallback(evalState)
           return result
         } catch (e) {
           if (this.isPreconditionFailure(e)) {
             evalState.skipped += 1
-            callProgressCallback(evalState, 'skipped')
+            callProgressCallback(evalState)
             return 'skipped'
           }
           throw e

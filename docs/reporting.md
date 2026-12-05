@@ -25,7 +25,7 @@ expect(result.statistics.testsRun).to.equal(1000)
 
 No console output is produced unless you explicitly enable logging options.
 
-Read `result.outcome` to distinguish a sampled pass, witness, counterexample, or exhausted search. `result.completion` distinguishes complete and exhausted runs, and `result.reason` provides context when a search was exhausted or a counterexample was found. Test counts are in `statistics.testsRun` and `skipped`. A universal run can retain `satisfiable: true` when stopped early for compatibility. Use `assertComplete()` when the caller requires a completed run. `assertNotSatisfiable()` and `assertCounterExample()` require evidence of a failure.
+Read `result.outcome` to distinguish a sampled pass, witness, counterexample, exact decision, or exhausted search. `result.completion` distinguishes completed and exhausted runs. `result.reason` describes exhaustion or a counterexample, and `statistics.testsRun` and `skipped` give the test counts. A sampled universal run can retain `satisfiable: true` when stopped early for compatibility. Use `assertComplete()` when the caller requires a completed run. `assertNotSatisfiable()` accepts a concrete counterexample or an exact refutation. `assertCounterExample()` requires a concrete assignment that falsifies the property. [Exact search outcomes](customizable-strategies.md#finite-domain-search)
 
 ## Logging statistics
 

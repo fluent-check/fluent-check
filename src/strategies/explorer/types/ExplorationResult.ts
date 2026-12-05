@@ -13,57 +13,43 @@ export interface DetailedExplorationStats {
   targets?: Record<string, TargetStatistics>
 }
 
-/**
- * Result of property exploration - a discriminated union.
- */
+interface ExplorationCounts {
+  readonly testsRun: number
+  readonly skipped: number
+  readonly testsPassed?: number
+  readonly exhaustive?: true
+  readonly labels?: Record<string, number>
+  readonly detailedStats?: DetailedExplorationStats
+}
+
 export type ExplorationResult<Rec extends {}> =
   | ExplorationPassed<Rec>
   | ExplorationFailed<Rec>
   | ExplorationExhausted
+  | ExplorationProven<Rec>
 
-/**
- * All tested cases satisfied the property.
- * For exists scenarios, includes the witness that satisfied the property.
- */
-export interface ExplorationPassed<Rec extends {} = {}> {
+/** A successful check, with a witness for existential scenarios when available. */
+export interface ExplorationPassed<Rec extends {} = {}> extends ExplorationCounts {
   readonly outcome: 'passed'
-  readonly testsRun: number
-  readonly skipped: number
-  /**
-   * For exists scenarios, the witness that satisfied the property.
-   * For forall-only scenarios, this may be undefined or empty.
-   */
   readonly witness?: BoundTestCase<Rec>
-  /** Label counts for test case classifications (optional) */
-  readonly labels?: Record<string, number>
-  /** Detailed statistics (optional, when detailed statistics are enabled) */
-  readonly detailedStats?: DetailedExplorationStats
 }
 
-/**
- * A counterexample was found.
- */
-export interface ExplorationFailed<Rec extends {}> {
+/** A counterexample was found. */
+export interface ExplorationFailed<Rec extends {} = {}> extends ExplorationCounts {
   readonly outcome: 'failed'
   readonly counterexample: BoundTestCase<Rec>
-  readonly testsRun: number
-  readonly skipped: number
-  /** Label counts for test case classifications (optional) */
-  readonly labels?: Record<string, number>
-  /** Detailed statistics (optional, when detailed statistics are enabled) */
-  readonly detailedStats?: DetailedExplorationStats
 }
 
-/**
- * Budget exhausted before finding failure (for forall)
- * or finding witness (for exists).
- */
-export interface ExplorationExhausted {
+/** The search ended without enough evidence to decide the property. */
+export interface ExplorationExhausted extends ExplorationCounts {
   readonly outcome: 'exhausted'
-  readonly testsRun: number
-  readonly skipped: number
-  /** Label counts for test case classifications (optional) */
-  readonly labels?: Record<string, number>
-  /** Detailed statistics (optional, when detailed statistics are enabled) */
-  readonly detailedStats?: DetailedExplorationStats
+  readonly reason?: 'budget-exhausted' | 'discarded-tests' | 'non-enumerable-domain'
+}
+
+/** An exact decision with any leading bindings that witness or refute the formula. */
+export interface ExplorationProven<Rec extends {} = {}> extends ExplorationCounts {
+  readonly outcome: 'proven'
+  readonly exhaustive: true
+  readonly satisfiable: boolean
+  readonly bindings?: Partial<BoundTestCase<Rec>>
 }

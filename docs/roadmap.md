@@ -22,9 +22,13 @@ Reproduce the comparison with `npm run build`, then `node scripts/benchmark-tupl
 
 ## 3. Validate bounded quantified search on a real workload
 
-Start with explicit finite domains. Use tiny exhaustive oracles to check quantifier order and distinguish a complete search from one that exhausted its budget. Return replayable witnesses and counterexamples where available. Base exhaustive conclusions on the values actually enumerated. [Exhaustive-generation proposal](../openspec/changes/add-exhaustive-small-arbitraries/proposal.md)
+`withExhaustive()` now evaluates enumerable domains in quantifier order and distinguishes an exact decision from an exhausted search. It preserves concrete examples and the leading bindings that decide mixed formulas. The test suite compares all 256 Boolean truth tables under each of eight three-binding quantifier orders against independent truth-table reduction. On the passing allocator matrix, the profiled median per 300 checks was 15.5 ms for exact search and 19.8 ms for the nested sampler, with 268,800 evaluations each across seven batches. [Exact search contract](customizable-strategies.md#finite-domain-search)
 
-Pilot the feature on a small allocator or scheduler. When the production solver rejects a feasible instance, the test should return a shrunk instance and the valid assignment the solver missed. Compare the test against fast-check with a hand-written search at the same evaluation budget. Agreement with an independent oracle is required. Less test code or a materially easier failure to reproduce and diagnose would justify expanding the feature.
+The pilot checks an input-order first-fit allocator for two workers. A subset-sum oracle independently verifies feasibility over eight instances and 16 possible assignments per instance. At a discovery limit of 32 pair evaluations, exact search found a failing instance in six evaluations. Shrinking took 43 additional evaluations and reduced the instance from capacity 9 with jobs `[4,4,5,5]` to capacity 3 with jobs `[1,1,2,2]`. The result carries the feasible assignment `[1,0,1,0]`, which assigns load 3 to each worker.
+
+With the same discovery limit, fast-check 4.11.0 plus manual assignment search found failures in 64 of 100 seeded runs. Its counterexample is the allocator instance index. A replay of the manual search recovers the assignment. Exact search exposes the assignment in the result and applies one budget across both bindings. This pilot measures a fixed finite workload with the failing case early in enumeration. Detection depends on ordering and budget for both methods. [Allocator benchmark](../scripts/benchmark-exhaustive-allocator.mjs) · [fast-check runner](https://fast-check.dev/docs/api/functions/check/)
+
+To reproduce, run `npm run build` and `node --cpu-prof scripts/benchmark-exhaustive-allocator.mjs`. For the comparison, install `fast-check@4.11.0` in a separate directory and pass that directory as the script's first argument.
 
 ## 4. Define how confidence and coverage are measured
 

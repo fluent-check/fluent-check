@@ -4,7 +4,7 @@ import {createExecutableScenario} from '../ExecutableScenario.js'
 import type {CheckOptions, ProgressInfo} from './CheckOptions.js'
 import type {CheckExecutionContext, CheckOutcome} from './index.js'
 import {FluentStrategyFactory} from '../strategies/FluentStrategyFactory.js'
-import type {ExplorationBudget, ExplorationResult} from '../strategies/Explorer.js'
+import type {BoundTestCase, ExplorationBudget, ExplorationResult} from '../strategies/Explorer.js'
 import {FluentResult} from '../FluentResult.js'
 import {Verbosity, StatisticsContext as StatisticsContextClass} from '../statistics.js'
 import {DefaultStatisticsAggregator} from '../statisticsAggregator.js'
@@ -207,9 +207,9 @@ export function emitFinalProgress<Rec extends {}>(
   const finalProgress: ProgressInfo = {
     testsRun: explorationResult.testsRun,
     totalTests: explorationBudget.maxTests,
-    testsPassed: explorationResult.outcome === 'passed'
+    testsPassed: explorationResult.testsPassed ?? (explorationResult.outcome === 'passed'
       ? explorationResult.testsRun - explorationResult.skipped
-      : 0,
+      : 0),
     testsDiscarded: explorationResult.skipped,
     elapsedMs: Date.now() - startTime,
     currentPhase: 'exploring'
@@ -237,6 +237,19 @@ export function resolveOutcome<Rec extends {}>(
       return resolveExhaustedOutcome(context, explorationResult, executionTimeMs)
     case 'failed':
       return resolveFailedOutcome(context, explorationResult, executionTimeMs)
+    case 'proven':
+      return {
+        kind: explorationResult.satisfiable ? 'proven-pass' : 'proven-fail',
+        satisfiable: explorationResult.satisfiable,
+        example: explorationResult.bindings === undefined
+          ? {} as Rec
+          : unwrapBoundTestCase(explorationResult.bindings as BoundTestCase<Rec>),
+        statisticsInput: buildStatisticsInput({
+          explorationResult,
+          timeBreakdown: {exploration: executionTimeMs, shrinking: 0},
+          counterexampleFound: false
+        })
+      }
   }
 }
 
@@ -304,13 +317,13 @@ function resolveExhaustedOutcome<Rec extends {}>(
 ): CheckOutcome<Rec> {
   // For forall-only scenarios, exhausted budget without counterexample is a (incomplete) pass.
   // For scenarios with exists, exhausted budget means no witness found.
-  const satisfiable = !context.scenario.hasExistential
+  const satisfiable = explorationResult.exhaustive !== true && !context.scenario.hasExistential
 
   return {
     kind: 'exhausted',
     satisfiable,
-    reason: context.scenario.hasExistential ? 'no-witness'
-      : explorationResult.testsRun === explorationResult.skipped ? 'no-valid-tests' : 'budget-exhausted',
+    reason: explorationResult.reason ?? (context.scenario.hasExistential ? 'no-witness'
+      : explorationResult.testsRun === explorationResult.skipped ? 'no-valid-tests' : 'budget-exhausted'),
     example: {} as Rec,
     statisticsInput: buildStatisticsInput({
       explorationResult,

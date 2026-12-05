@@ -15,6 +15,7 @@ export type CheckOutcome<Rec extends {}> =
   | ExistsPassOutcome<Rec>
   | ExhaustedOutcome<Rec>
   | FailedOutcome<Rec>
+  | ProvenOutcome<Rec>
 
 interface BaseOutcome<Rec extends {}> {
   readonly satisfiable: boolean
@@ -41,4 +42,8 @@ export interface ExhaustedOutcome<Rec extends {}> extends BaseOutcome<Rec> {
 export interface FailedOutcome<Rec extends {}> extends BaseOutcome<Rec> {
   readonly kind: 'counterexample'
   readonly satisfiable: false
+}
+
+export interface ProvenOutcome<Rec extends {}> extends BaseOutcome<Rec> {
+  readonly kind: 'proven-pass' | 'proven-fail'
 }

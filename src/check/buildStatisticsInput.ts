@@ -23,6 +23,8 @@ export function buildStatisticsInput(params: StatisticsInputParams): StatisticsA
   return {
     testsRun: explorationResult.testsRun,
     skipped: explorationResult.skipped,
+    ...(explorationResult.testsPassed !== undefined && {testsPassed: explorationResult.testsPassed}),
+    ...(explorationResult.exhaustive === true && {exhaustive: true}),
     executionTimeMs: timeBreakdown.exploration + timeBreakdown.shrinking,
     counterexampleFound,
     executionTimeBreakdown: timeBreakdown,

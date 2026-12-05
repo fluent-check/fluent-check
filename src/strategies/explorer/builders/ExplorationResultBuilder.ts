@@ -1,56 +1,35 @@
 import type {BoundTestCase} from '../../types.js'
 import type {ExplorationState} from '../types/ExplorationState.js'
-import type {ExplorationPassed, ExplorationFailed, ExplorationExhausted} from '../types/ExplorationResult.js'
+import type {
+  ExplorationPassed, ExplorationFailed, ExplorationExhausted, ExplorationProven
+} from '../types/ExplorationResult.js'
 
-/**
- * Builder for exploration results.
- */
+/** Builds exploration results with the actual counts of passing and discarded tests. */
 export class ExplorationResultBuilder<Rec extends {}> {
   constructor(private readonly state: ExplorationState) {}
 
-  private labelsToRecord(): Record<string, number> | undefined {
-    if (this.state.labels.size === 0) {
-      return undefined
+  private counts() {
+    return {
+      testsRun: this.state.testsRun,
+      skipped: this.state.skipped,
+      testsPassed: this.state.testsPassed,
+      ...(this.state.labels.size > 0 && {labels: Object.fromEntries(this.state.labels)})
     }
-    return Object.fromEntries(this.state.labels)
   }
 
   passed(witness?: BoundTestCase<Rec>): ExplorationPassed<Rec> {
-    const labels = this.labelsToRecord()
-    return witness !== undefined
-      ? {
-        outcome: 'passed',
-        testsRun: this.state.testsRun,
-        skipped: this.state.skipped,
-        witness,
-        ...(labels !== undefined && {labels})
-      }
-      : {
-        outcome: 'passed',
-        testsRun: this.state.testsRun,
-        skipped: this.state.skipped,
-        ...(labels !== undefined && {labels})
-      }
+    return {outcome: 'passed', ...this.counts(), ...(witness !== undefined && {witness})}
   }
 
   failed(counterexample: BoundTestCase<Rec>): ExplorationFailed<Rec> {
-    const labels = this.labelsToRecord()
-    return {
-      outcome: 'failed',
-      counterexample,
-      testsRun: this.state.testsRun,
-      skipped: this.state.skipped,
-      ...(labels !== undefined && {labels})
-    }
+    return {outcome: 'failed', counterexample, ...this.counts()}
   }
 
   exhausted(): ExplorationExhausted {
-    const labels = this.labelsToRecord()
-    return {
-      outcome: 'exhausted',
-      testsRun: this.state.testsRun,
-      skipped: this.state.skipped,
-      ...(labels !== undefined && {labels})
-    }
+    return {outcome: 'exhausted', ...this.counts()}
+  }
+
+  proven(satisfiable: boolean, bindings?: Partial<BoundTestCase<Rec>>): ExplorationProven<Rec> {
+    return {outcome: 'proven', exhaustive: true, satisfiable, ...this.counts(), ...(bindings !== undefined && {bindings})}
   }
 }

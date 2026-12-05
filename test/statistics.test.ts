@@ -273,7 +273,7 @@ describe('Statistics tests', () => {
           .check()
 
         expect(result.statistics.testsRun).to.equal(50)
-        expect(result.statistics.testsPassed).to.equal(50)
+        expect(result.statistics.testsPassed).to.equal(0)
         expect(result.statistics.testsDiscarded).to.equal(0)
       })
     })

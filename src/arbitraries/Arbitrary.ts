@@ -176,6 +176,9 @@ export abstract class Arbitrary<A> {
    */
   cornerCases(): FluentPick<A>[] { return [] }
 
+  /** A restartable iterable covering this domain, when the arbitrary supports exact enumeration. */
+  enumerate(): Iterable<FluentPick<A>> | undefined { return undefined }
+
   /**
    * Returns a sample of picks of a given size. Sample might contain repeated values
    * and might be biased toward corner cases (depending on the specific arbitrary

@@ -1,14 +1,17 @@
 import equal from 'fast-deep-equal'
 import type {FluentStatistics} from './statistics.js'
 
-export type FluentOutcome = 'sampled-pass' | 'witness' | 'counterexample' | 'exhausted'
+export type FluentOutcome = 'sampled-pass' | 'witness' | 'counterexample' | 'exhausted' | 'proven-pass' | 'proven-fail'
 export type FluentResultReason = 'counterexample' | 'budget-exhausted' | 'no-witness' | 'no-valid-tests'
+  | 'discarded-tests' | 'non-enumerable-domain'
 
 export function describeExhaustion(result: Pick<FluentResult, 'reason' | 'statistics' | 'skipped'>): string {
   const context = ` (${result.statistics.testsRun} tests, ${result.skipped} skipped)`
   switch (result.reason) {
     case 'no-witness': return `Search exhausted without finding a witness${context}`
     case 'no-valid-tests': return `Search exhausted without evaluating a valid test case${context}`
+    case 'discarded-tests': return `Discarded cases prevented an exact decision${context}`
+    case 'non-enumerable-domain': return `Exact search requires a finite enumeration for every binding${context}`
     default: return `Search budget exhausted${context}`
   }
 }
@@ -69,12 +72,13 @@ export class FluentResult<Rec extends {} = {}> {
       const prefix = message !== undefined && message !== '' ? `${message}: ` : ''
       const exampleStr = JSON.stringify(this.example)
       const seedStr = this.seed !== undefined ? ` (seed: ${this.seed})` : ''
+      if (this.outcome === 'proven-fail') throw new Error(`${prefix}The finite-domain search proved the property false`)
       throw new Error(`${prefix}Expected property to be satisfiable, but found counterexample: ${exampleStr}${seedStr}`)
     }
   }
 
   /**
-   * Assert that the property test found a counterexample.
+   * Assert that the check established that the property is false.
    * Throws if the property passed or the search was inconclusive.
    *
    * @param message - Optional custom message prefix for the error
@@ -155,6 +159,10 @@ export class FluentResult<Rec extends {} = {}> {
    * ```
    */
   assertCounterExample(expected: Partial<Rec>, message?: string): void {
+    if (this.outcome === 'proven-fail') {
+      const prefix = message !== undefined && message !== '' ? `${message}: ` : ''
+      throw new Error(`${prefix}The finite-domain proof has no single counterexample`)
+    }
     this.#assertExampleMatch(
       expected,
       message,
