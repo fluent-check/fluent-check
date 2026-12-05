@@ -16,11 +16,10 @@ import {
   createScenario
 } from './Scenario.js'
 import type {BoundTestCase} from './strategies/types.js'
-import type {FluentStatistics} from './statistics.js'
-import {FluentResult, type FluentReplayEvidence} from './FluentResult.js'
-import type {CheckOptions, ReplayOptions} from './check/CheckOptions.js'
+import type {FluentResult, FluentReplayEvidence} from './FluentResult.js'
+import type {CheckOptions, CoverageCheckOptions, ReplayOptions} from './check/CheckOptions.js'
 import {runCheck, runReplay, type ExecutionConfig} from './check/runCheck.js'
-import {verifyCoverage} from './statisticsCoverage.js'
+import {coverageConfidence} from './statisticsCoverage.js'
 
 // Re-export for backwards compatibility
 export {PreconditionFailure, pre} from './check/preconditions.js'
@@ -406,38 +405,14 @@ export class FluentCheck<
    * }
    * ```
    */
-  checkCoverage(options?: { confidence?: number }): FluentResult<Rec, Inputs> {
+  checkCoverage(options: CoverageCheckOptions = {}): FluentResult<Rec, Inputs> {
+    const confidence = coverageConfidence(options)
     const scenario = this.buildScenario()
     const config = this.#resolveExecutionConfig(this.pathFromRoot())
-    const coverage = scenario.nodes.some(node => node.type === 'cover' || node.type === 'coverTable')
-    const result = runCheck<Rec, Inputs>(scenario, {...config, coverage})
-
-    // Verify coverage requirements
-    const verification = verifyCoverage(scenario, result.statistics, options)
-
-    // If no coverage requirements, return result as-is (preserving undefined coverageResults)
-    if (verification.coverageResults.length === 0) {
-      return result
-    }
-
-    // Add coverage results to statistics
-    const updatedStatistics: FluentStatistics = {
-      ...result.statistics,
-      coverageResults: verification.coverageResults
-    }
-
-    // Create new result with coverage verification
-    // Throw error if any requirements not satisfied
-    if (verification.unsatisfied.length > 0) {
-      const unsatisfiedList = verification.unsatisfied.map(req => `  - ${req}`).join('\n')
-      throw new Error(`Coverage requirements not satisfied:\n${unsatisfiedList}`)
-    }
-
-    const evidence = result.evidence
-    return new FluentResult<Rec, Inputs>(
-      result.satisfiable, result.example, updatedStatistics, result.seed, result.skipped, result.outcome, result.reason,
-      evidence.kind === 'exhausted' ? evidence.detail : undefined
-    )
+    const hasRequirements = scenario.nodes.some(node => node.type === 'cover' || node.type === 'coverTable')
+    const result = runCheck<Rec, Inputs>(scenario, {...config, ...(hasRequirements && {coverage: {confidence}})}, options)
+    if (options.throwOnMiss !== false) result.assertCoverage({allowInconclusive: true})
+    return result
   }
 
   static unwrapFluentPick<T>(testCase: BoundTestCase<Record<string, T>>): ValueResult<T> {

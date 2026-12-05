@@ -17,6 +17,7 @@ import type {Sampler} from '../Sampler.js'
 import type {BoundTestCase} from '../types.js'
 import type {StatisticsContext} from '../../statistics.js'
 import {runWithStatisticsContext} from '../../statistics.js'
+import {CoverageTally} from '../../statistics/collectors/CoverageTally.js'
 
 import type {ExplorationBudget} from './types/ExplorationBudget.js'
 import type {ExplorationResult, DetailedExplorationStats} from './types/ExplorationResult.js'
@@ -82,6 +83,7 @@ export abstract class AbstractExplorer<Rec extends {}> implements Explorer<Rec> 
     progressCallback: ProgressCallback | undefined
   ): TraversalContext<Rec> {
     const state = createExplorationState()
+    if (budget.collectCoverage === true) state.coverage = new CoverageTally(executableScenario.nodes)
     const evaluator = this.createEvaluator(
       executableScenario.nodes, property, statisticsContext, progressCallback, state, budget
     )
@@ -210,7 +212,10 @@ export abstract class AbstractExplorer<Rec extends {}> implements Explorer<Rec> 
       }
     }
 
-    return detailedStats !== undefined ? {...result, detailedStats} : result
+    const coverage = ctx.state.coverage
+    if (detailedStats === undefined && coverage === undefined) return result
+    return {...result, ...(detailedStats !== undefined && {detailedStats}),
+      ...(coverage !== undefined && {coverageObservations: coverage.observations()})}
   }
 
   protected createEvaluator(
@@ -247,17 +252,22 @@ export abstract class AbstractExplorer<Rec extends {}> implements Explorer<Rec> 
 
     const evaluate: TestCaseEvaluator<Rec> = (testCase, evalState) => {
       // Classify before evaluation so discarded cases still contribute to coverage.
+      const coverage = evalState.coverage
+      coverage?.begin()
       this.evaluateClassifications(testCase, classificationNodes, evalState)
       try {
+        if (!hasThenNodes) coverage?.markEvaluated()
         const passed = hasThenNodes
-          ? this.evaluateScenarioNodes(testCase, nodes)
+          ? this.evaluateScenarioNodes(testCase, nodes, coverage)
           : property(this.unwrapTestCase(testCase))
+        coverage?.finish(true)
         if (passed) evalState.testsPassed += 1
         else evalState.testsFailed += 1
         callProgressCallback(evalState)
         return passed ? 'passed' : 'failed'
       } catch (error) {
         if (!this.isPreconditionFailure(error)) throw error
+        coverage?.finish(false)
         evalState.skipped += 1
         callProgressCallback(evalState)
         return 'skipped'
@@ -284,8 +294,7 @@ export abstract class AbstractExplorer<Rec extends {}> implements Explorer<Rec> 
     }
 
     const record = this.unwrapTestCase(testCase)
-    const coverageHits = state.coverageHits
-    let coverageIndex = 0
+    const coverage = state.coverage
 
     for (const node of classificationNodes) {
       let label: string
@@ -308,9 +317,8 @@ export abstract class AbstractExplorer<Rec extends {}> implements Explorer<Rec> 
           if (node.predicate(record)) {
             label = node.label
             state.labels.set(label, (state.labels.get(label) ?? 0) + 1)
-            if (coverageHits !== undefined) coverageHits[coverageIndex] = (coverageHits[coverageIndex] ?? 0) + 1
+            coverage?.match(node)
           }
-          coverageIndex++
           break
         case 'coverTable': {
           // CoverTable nodes work like label nodes - get category and count with qualified name
@@ -318,15 +326,7 @@ export abstract class AbstractExplorer<Rec extends {}> implements Explorer<Rec> 
           if (Object.hasOwn(node.categories, category)) {
             label = `${node.name}.${category}`
             state.labels.set(label, (state.labels.get(label) ?? 0) + 1)
-          }
-          if (coverageHits !== undefined) {
-            const categories = Object.keys(node.categories)
-            const index = categories.indexOf(category)
-            if (index >= 0) {
-              const slot = coverageIndex + index
-              coverageHits[slot] = (coverageHits[slot] ?? 0) + 1
-            }
-            coverageIndex += categories.length
+            coverage?.matchCategory(node, category)
           }
           break
         }
@@ -336,7 +336,8 @@ export abstract class AbstractExplorer<Rec extends {}> implements Explorer<Rec> 
 
   protected evaluateScenarioNodes(
     testCase: BoundTestCase<Rec>,
-    nodes: readonly ScenarioNode<Rec>[]
+    nodes: readonly ScenarioNode<Rec>[],
+    coverage?: CoverageTally
   ): boolean {
     const values: Record<string, unknown> = this.unwrapTestCase(testCase)
     const record = values as Rec
@@ -357,6 +358,7 @@ export abstract class AbstractExplorer<Rec extends {}> implements Explorer<Rec> 
           break
         case 'then':
           // Context should already be set by the evaluator before this method is called
+          coverage?.markEvaluated()
           if (!node.predicate(record)) {
             return false
           }

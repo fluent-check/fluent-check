@@ -3,6 +3,7 @@ import {FluentStrategyFactory} from './strategies/FluentStrategyFactory.js'
 export {expect, FluentReporter, type FormatStatisticsOptions} from './FluentReporter.js'
 export {
   FluentResult,
+  CoverageError,
   type FluentOutcome,
   type FluentResultReason,
   type FluentEvidence,
@@ -12,7 +13,7 @@ export {
 } from './FluentResult.js'
 export {PreconditionFailure, pre} from './check/preconditions.js'
 export {event, target} from './statisticsEvents.js'
-export {type ProgressInfo, type CheckOptions, type ReplayOptions} from './check/CheckOptions.js'
+export {type ProgressInfo, type CheckOptions, type ReplayOptions, type CoverageCheckOptions} from './check/CheckOptions.js'
 export {prop} from './FluentProperty.js'
 export type {FluentProperty, PropExample} from './FluentProperty.js'
 export {strategies} from './strategies/presets.js'
@@ -89,6 +90,9 @@ export {
   type FluentStatistics,
   type ConfidenceGoal,
   type ConfidenceReport,
+  type CoverageCounts,
+  type CoverageObservations,
+  type CoverageResult,
   type ArbitraryStatistics,
   type DistributionStatistics,
   type LengthStatistics,

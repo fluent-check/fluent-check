@@ -15,6 +15,19 @@ The passing scalar workload evaluates 119,800 inputs per measured batch. The har
 
 The Node 26 CPU profile attributes most sampled work to the per-draw paths, including asynchronous statistics context in FluentCheck and random generation in fast-check. The structured confidence report is built once per run. The formatter now serializes the shared statistics object so adding an evidence field does not require a second JSON field list.
 
+## Coverage stages
+
+On the same 1,000 explicit values, FluentCheck reported 1,000 generated tuples, 660 that started an assertion, and 530 eligible verdicts. The even and odd categories each had 500 generated and 330 evaluated cases. Their eligible counts were 270 and 260. The harness checks those counts against direct enumeration and fast-check 4.11.0 with counters around two `pre` calls. Native `statistics()` reports 50.00% for each generated category. It prints counts as percentages through a logger. [fast-check `statistics`](https://fast-check.dev/docs/api/functions/statistics/)
+
+The timed workload processes 40,000 fixture draws per batch. The fast-check arm uses one additional successful sentinel per check to consume the exact input sequence under its valid-run budget. Its counters give the same stage counts. FluentCheck also computes exact intervals and completes the structured coverage report.
+
+| Runtime | FluentCheck at `e247882` | FluentCheck with stages | fast-check with manual counts |
+| --- | ---: | ---: | ---: |
+| Node 26.13.1 | 63.1 ms | 68.4 ms | 31.3 ms |
+| Node 24.23.0 | 59.5 ms | 65.8 ms | 29.6 ms |
+
+The profiles put precondition exceptions and asynchronous statistics context among the largest costs. Coverage bookkeeping runs only for a coverage check, and compiles the table category offsets once per traversal. Generated frequency uses the same declaration counts for the report and interval, even when another classification reuses its label.
+
 ## Reproduce
 
 From the repository root, install the locked dependencies with `npm ci` and prepare the pinned comparison package and baseline build.
@@ -28,4 +41,6 @@ ln -s "$PWD/node_modules" "$baseline/node_modules"
 npm run build --prefix "$baseline"
 node --cpu-prof --cpu-prof-dir="$baseline" --import tsx scripts/benchmark-statistical-guidance.mjs \
   confidence "$comparison_dir" "$baseline/dist/index.js"
+node --cpu-prof --cpu-prof-dir="$baseline" --import tsx scripts/benchmark-statistical-guidance.mjs \
+  coverage "$comparison_dir" "$baseline/dist/index.js"
 ```

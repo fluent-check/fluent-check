@@ -30,10 +30,6 @@ export class IndependentExplorer<Rec extends {}> extends NestedLoopExplorer<Rec>
     )
     const {state} = ctx
     const coverage = this.mode === 'coverage'
-    if (coverage) {
-      state.coverageHits = executable.nodes.flatMap(node => node.type === 'cover' ? [0]
-        : node.type === 'coverTable' ? Object.keys(node.categories).map(() => 0) : [])
-    }
     const target = coverage ? undefined : budget.targetConfidence
     const minimum = coverage ? undefined : budget.minConfidence
     const maxTests = Math.min(budget.maxTests, budget.maxIterations ?? Infinity)
@@ -95,9 +91,10 @@ export class IndependentExplorer<Rec extends {}> extends NestedLoopExplorer<Rec>
     const result = counterexample !== undefined ? ctx.results.failed(counterexample)
       : exhausted ? ctx.results.exhausted()
         : ctx.results.passed()
-    const coverageHits = state.coverageHits
     if (coverage) {
-      const inference = state.testsRun === limit && limit > 0 && coverageHits !== undefined ? {coverageHits} : {}
+      const counts = state.coverage?.byTarget
+      const inference = state.testsRun === limit && limit > 0 && counts !== undefined
+        ? {coverageHits: counts.map(count => count.generated)} : {}
       return this.withDetailedStats({...result, ...inference}, ctx)
     }
 

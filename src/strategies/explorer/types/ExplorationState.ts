@@ -1,3 +1,5 @@
+import type {CoverageTally} from '../../../statistics/collectors/CoverageTally.js'
+
 /**
  * Internal state tracking during exploration.
  */
@@ -9,7 +11,7 @@ export interface ExplorationState {
   budgetExceeded: boolean
   startTime: number
   labels: Map<string, number>
-  coverageHits?: number[]
+  coverage?: CoverageTally
 }
 
 /**

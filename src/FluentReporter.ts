@@ -166,6 +166,22 @@ export class FluentReporter extends Error {
     return rows
   }
 
+  private static coverageTable(statistics: FluentStatistics): {headers: string[]; rows: string[][]} {
+    const headers = ['Category', 'Status', 'Generated', 'Eligible', 'Evaluated', 'Generated frequency']
+    const totals = statistics.coverageObservations?.totals
+    const count = (value: number | undefined, total: number | undefined) =>
+      value === undefined || total === undefined ? 'unavailable' : `${value}/${total}`
+    const rows = (statistics.coverageResults ?? []).map(result => {
+      const {counts, confidenceInterval: [lower, upper], confidence, basis} = result
+      const interval = basis === 'descriptive' ? 'descriptive'
+        : `${this.percent(confidence)} interval ${this.percent(lower / 100)} to ${this.percent(upper / 100)}`
+      const frequency = `${this.percent(result.observedPercentage / 100)} / target ${result.requiredPercentage}% (${interval})`
+      return [result.label, result.status, count(counts?.generated, totals?.generated),
+        count(counts?.eligible, totals?.eligible), count(counts?.evaluated, totals?.evaluated), frequency]
+    })
+    return {headers, rows}
+  }
+
   private static formatText(
     statistics: FluentStatistics,
     detailed: boolean,
@@ -193,6 +209,10 @@ export class FluentReporter extends Error {
     if (confidence.length > 0) {
       lines.push('\nConfidence:')
       for (const [name, value] of confidence) lines.push(`  ${name}: ${value}`)
+    }
+    if (statistics.coverageResults !== undefined && statistics.coverageResults.length > 0) {
+      const {headers, rows} = this.coverageTable(statistics)
+      lines.push('\nCoverage:', `  ${headers.join(' | ')}`, ...rows.map(row => `  ${row.join(' | ')}`))
     }
 
     if (this.hasKeys(statistics.labels)) {
@@ -319,6 +339,10 @@ export class FluentReporter extends Error {
     const confidence = this.confidenceRows(statistics)
     if (confidence.length > 0) {
       blocks.push(md.heading('Confidence', {level: 3}), md.table(['Metric', 'Value'], confidence))
+    }
+    if (statistics.coverageResults !== undefined && statistics.coverageResults.length > 0) {
+      const {headers, rows} = this.coverageTable(statistics)
+      blocks.push(md.heading('Coverage', {level: 3}), md.table(headers, rows))
     }
 
     // Labels section

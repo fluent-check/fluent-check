@@ -73,3 +73,10 @@ export interface ReplayOptions extends CheckOptions {
   /** Override the replay's predicate-evaluation limit. */
   maxTests?: number
 }
+
+export interface CoverageCheckOptions extends CheckOptions {
+  /** Confidence level of each generated-frequency interval (default 0.95). */
+  confidence?: number
+  /** Keep the coverage verdict in the result on confirmed misses when false (default true). */
+  throwOnMiss?: boolean
+}

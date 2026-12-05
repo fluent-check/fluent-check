@@ -1,5 +1,5 @@
 import type {DetailedExplorationStats} from './strategies/Explorer.js'
-import type {ConfidenceReport, FluentStatistics, ShrinkingStatistics} from './statistics.js'
+import type {ConfidenceReport, CoverageObservations, FluentStatistics, ShrinkingStatistics} from './statistics.js'
 import {calculateCredibleInterval} from './statistics.js'
 
 export interface StatisticsAggregationInput {
@@ -9,6 +9,7 @@ export interface StatisticsAggregationInput {
   confidence?: number
   confidenceReport?: ConfidenceReport
   coverageHits?: readonly number[]
+  coverageObservations?: CoverageObservations
   executionTimeMs: number
   counterexampleFound: boolean
   executionTimeBreakdown: { exploration: number; shrinking: number }
@@ -53,6 +54,7 @@ export class DefaultStatisticsAggregator implements StatisticsAggregator {
     }
     if (input.confidenceReport !== undefined) stats.confidenceReport = input.confidenceReport
     if (input.coverageHits !== undefined) stats.coverageHits = input.coverageHits
+    if (input.coverageObservations !== undefined) stats.coverageObservations = input.coverageObservations
 
     if (labels !== undefined) {
       stats.labels = labels

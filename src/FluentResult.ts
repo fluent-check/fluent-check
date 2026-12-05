@@ -1,5 +1,5 @@
 import equal from 'fast-deep-equal'
-import type {FluentStatistics} from './statistics.js'
+import type {CoverageResult, FluentStatistics} from './statistics.js'
 
 export type FluentOutcome = 'sampled-pass' | 'witness' | 'counterexample' | 'exhausted' | 'proven-pass' | 'proven-fail'
 export type FluentExhaustionReason = 'budget-exhausted' | 'no-witness' | 'no-valid-tests'
@@ -21,6 +21,16 @@ export type FluentEvidence<Inputs extends {}> =
   | {readonly kind: 'sampled-pass'}
   | {readonly kind: 'witness'; readonly bindings: Readonly<Partial<Inputs>>}
   | {readonly kind: 'exhausted'; readonly reason: FluentExhaustionReason; readonly detail?: FluentExhaustionDetail}
+
+export class CoverageError<Rec extends {} = {}, Inputs extends {} = Partial<Rec>> extends Error {
+  constructor(public readonly result: FluentResult<Rec, Inputs>, public readonly unmet: readonly CoverageResult[]) {
+    const details = unmet.map(({label, requiredPercentage, observedPercentage, status, confidenceInterval: [lower, upper]}) =>
+      `  - ${label}: required ${requiredPercentage}%, observed ${observedPercentage.toFixed(2)}% ` +
+      `(CI: [${lower.toFixed(2)}, ${upper.toFixed(2)}], ${status})`)
+    super(`Coverage requirements not satisfied:\n${details.join('\n')}`)
+    this.name = 'CoverageError'
+  }
+}
 
 export function describeExhaustion(
   result: Pick<FluentResult, 'reason' | 'statistics' | 'skipped'>,
@@ -92,6 +102,13 @@ export class FluentResult<Rec extends {} = {}, Inputs extends {} = Partial<Rec>>
       const seedStr = this.seed !== undefined ? ` (seed: ${this.seed})` : ''
       throw new Error(`${prefix}${describeExhaustion(this, this.#exhaustionDetail)}${seedStr}`)
     }
+  }
+
+  /** Requires a verdict of met for every coverage requirement unless inconclusive results are allowed. */
+  assertCoverage({allowInconclusive = false}: {allowInconclusive?: boolean} = {}): void {
+    const unmet = this.statistics.coverageResults?.filter(requirement =>
+      requirement.status === 'missed' || (!allowInconclusive && requirement.status === 'inconclusive'))
+    if (unmet !== undefined && unmet.length > 0) throw new CoverageError(this, unmet)
   }
 
   addExample<A>(name: string, value: A) {

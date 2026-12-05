@@ -1,5 +1,5 @@
 import type {BoundTestCase} from '../../types.js'
-import type {ArbitraryStatistics, ConfidenceReport, TargetStatistics} from '../../../statistics.js'
+import type {ArbitraryStatistics, ConfidenceReport, CoverageObservations, TargetStatistics} from '../../../statistics.js'
 import type {FluentExhaustionDetail} from '../../../FluentResult.js'
 
 /**
@@ -22,6 +22,7 @@ interface ExplorationCounts {
   readonly independentConfidence?: number
   readonly confidenceReport?: ConfidenceReport
   readonly coverageHits?: readonly number[]
+  readonly coverageObservations?: CoverageObservations
   readonly labels?: Record<string, number>
   readonly detailedStats?: DetailedExplorationStats
 }

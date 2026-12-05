@@ -85,6 +85,69 @@ describe('Coverage Requirements', () => {
   })
 
   describe('checkCoverage()', () => {
+    it('tracks generated, eligible, and evaluated cases without reclassifying', () => {
+      let classified = 0
+      const result = fc.scenario()
+        .config(fc.strategy().withSampleSize(4).withRandomGenerator(() => {
+          const draws = [0, 0.25, 0.5, 0.75]
+          return () => draws.shift() ?? 0
+        }))
+        .forall('x', fc.integer(0, 3))
+        .cover(0, ({x}) => { classified++; return x < 3 }, 'first-three')
+        .coverTable('parity', {even: 0, odd: 0}, ({x}) => x % 2 === 0 ? 'even' : 'odd')
+        .when(({x}) => fc.pre(x !== 0))
+        .then(({x}) => { fc.pre(x !== 1); return true })
+        .checkCoverage({seed: 42})
+
+      expect(classified).to.equal(4)
+      expect(result.statistics.coverageObservations?.totals).to.deep.equal({generated: 4, eligible: 2, evaluated: 3})
+      expect(result.statistics.coverageResults?.map(target => target.counts)).to.deep.equal([
+        {generated: 3, eligible: 1, evaluated: 2},
+        {generated: 2, eligible: 1, evaluated: 1},
+        {generated: 2, eligible: 1, evaluated: 2}
+      ])
+      expect(fc.FluentReporter.formatStatistics(result.statistics)).to.include('3/4 | 1/2 | 2/3')
+      const markdown = fc.FluentReporter.formatStatistics(result.statistics, {format: 'markdown'})
+      expect(markdown).to.match(/3\/4\s+\|\s+1\/2\s+\|\s+2\/3/u)
+    })
+
+    it('retains generated coverage when all matching tuples are discarded', () => {
+      const result = scenarioWithSampleSize(100).forall('x', fc.constant(0)).cover(50, () => true, 'only')
+        .when(() => fc.pre(false)).then(() => true).checkCoverage()
+      expect(result.outcome).to.equal('exhausted')
+      expect(result.statistics.coverageResults?.[0]).to.deep.include({status: 'met', basis: 'independent-sample',
+        counts: {generated: 100, eligible: 0, evaluated: 0}})
+    })
+
+    it('returns and reports coverage together with replayable failure evidence', () => {
+      const scenario = scenarioWithSampleSize(100).forall('x', fc.constant(1))
+        .cover(50, () => false, 'absent').then(() => false)
+      const reports: fc.FluentStatistics[] = []
+      try {
+        scenario.checkCoverage({seed: 42, resultReporterFactory: () => ({
+          onComplete: result => { reports.push(result.statistics) }
+        })})
+        throw new Error('Expected a coverage error')
+      } catch (error) {
+        if (!(error instanceof fc.CoverageError)) throw error
+        expect(error.result.evidence).to.deep.equal({kind: 'counterexample', bindings: {x: 1}})
+        expect(error.result.seed).to.equal(42)
+        expect(error.result.statistics).to.equal(reports[0])
+        expect(error.unmet[0]?.status).to.equal('missed')
+      }
+      const result = scenario.checkCoverage({seed: 42, throwOnMiss: false})
+      expect(() => result.assertCoverage()).to.throw(fc.CoverageError)
+      if (result.evidence.kind !== 'counterexample') throw new Error('Missing counterexample')
+      expect(scenario.replay(result.evidence).evidence).to.deep.equal(result.evidence)
+    })
+
+    it('allows callers to distinguish inconclusive certification from a confirmed miss', () => {
+      const result = scenarioWithSampleSize(2).forall('x', fc.constant(0))
+        .cover(10, () => false, 'absent').then(() => true).checkCoverage()
+      expect(() => result.assertCoverage()).to.throw(fc.CoverageError)
+      expect(() => result.assertCoverage({allowInconclusive: true})).not.to.throw()
+    })
+
     it('should verify coverage requirements and return results', () => {
       const result = scenarioWithSampleSize(2000)
         .forall('x', fc.integer(-100, 100))

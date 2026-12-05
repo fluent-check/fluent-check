@@ -37,10 +37,14 @@ For `q = 0.999`, 95% confidence requires 2,995 consecutive valid passes. With ch
 `checkCoverage()` draws a fixed number of complete universal tuples. It counts each `cover` or `coverTable` target separately, including observations from discarded tuples. The interval estimates each target's frequency in the generated input distribution. Each target has its own two-sided Clopper–Pearson interval at the requested confidence level, 95% by default. [Exact binomial intervals](https://www.itl.nist.gov/div898/software/dataplot/refman2/auxillar/exacbici.htm)
 
 - `met` means the interval starts at or above the required percentage.
-- `missed` means the interval ends below the required percentage. `checkCoverage()` throws for confirmed misses.
+- `missed` means the interval ends below the required percentage. `checkCoverage()` throws a `CoverageError` for confirmed misses by default.
 - `inconclusive` means available evidence spans the threshold. For example, zero hits in 20 draws give a 95% interval from 0% through 16.84%, so a 10% target is inconclusive.
 
 The `satisfied` convenience flag is true for `met`. If a custom explorer or mixed quantifier order supplies no fixed-budget sample, coverage remains inconclusive for positive targets. For grouped claims, the per-target confidence levels apply individually.
+
+Each entry gives stage counts when the explorer tracks them. Generated tuples reached the classifier. Evaluated tuples started an assertion, which can itself call `pre()` and discard them. Eligible tuples completed with a passing or failing verdict. `statistics.coverageObservations.totals` contains the denominators. The interval still concerns generated frequency. One category can have a `met` generated-frequency target and zero eligible cases.
+
+`checkCoverage({throwOnMiss: false, seed})` returns the property result and coverage evidence together. A default `CoverageError` exposes the same data through `error.result`. `result.assertCoverage()` requires every target to be met. To allow inconclusive entries, use `result.assertCoverage({allowInconclusive: true})`. Use the result's property assertions separately. [Coverage benchmark](performance/statistical-guidance.md#coverage-stages)
 
 ## Validation
 

@@ -60,5 +60,65 @@ function confidence() {
     checksPerBatch: checks, drawsPerBatch: checks * 2995, timings: measure(arms, checks)}))
 }
 
-assert.equal(mode, 'confidence', 'Choose the confidence workload')
-confidence()
+function coverage() {
+  const draws = 1000
+  const values = Array.from({length: draws}, (_, index) => index % 100)
+  const eligible = x => x % 3 !== 0 && x % 5 !== 0
+  const category = x => x % 2 === 0 ? 'even' : 'odd'
+  const labels = ['even', 'odd']
+  const reference = inputs => ({generated: inputs.length, eligible: inputs.filter(eligible).length,
+    evaluated: inputs.filter(x => x % 3 !== 0).length})
+  const fluentRun = library => {
+    const strategy = library.strategy().withSampleSize(draws).withRandomGenerator(() => {
+      let index = 0
+      return () => (values[index++] + 0.5) / 100
+    })
+    const scenario = library.scenario().config(strategy).forall('x', library.integer(0, 99))
+      .coverTable('parity', {even: 25, odd: 25}, ({x}) => category(x))
+      .when(({x}) => library.pre(x % 3 !== 0))
+      .then(({x}) => { library.pre(x % 5 !== 0); return true })
+    return seed => scenario.checkCoverage({seed})
+  }
+  const examples = values.map(x => [x])
+  const terminal = 100
+  const examplesWithTerminal = [...examples, [terminal]]
+  const expectedEligible = reference(values).eligible
+  const nativeRun = seed => {
+    const byTarget = labels.map(() => ({generated: 0, eligible: 0, evaluated: 0}))
+    const property = fast.property(fast.integer({min: 0, max: terminal}), x => {
+      if (x === terminal) return true
+      const counts = byTarget[x % 2]
+      counts.generated++
+      fast.pre(x % 3 !== 0)
+      counts.evaluated++
+      fast.pre(x % 5 !== 0)
+      counts.eligible++
+      return true
+    })
+    const result = fast.check(property, {examples: examplesWithTerminal, seed, numRuns: expectedEligible + 1})
+    return {runs: result.numRuns - 1, skips: result.numSkips, byTarget}
+  }
+  const logged = []
+  fast.statistics(fast.integer({min: 0, max: 99}), category, {examples, seed: 42, numRuns: draws,
+    logger: line => logged.push(line)})
+
+  const native = nativeRun(42)
+  const fluent = fluentRun(fc)(42)
+  const expected = {totals: reference(values), byTarget: labels.map(label => reference(values.filter(x => category(x) === label)))}
+  assert.deepEqual(fluent.statistics.coverageObservations, expected)
+  assert.equal(native.runs, expected.totals.eligible)
+  assert.equal(native.skips, draws - expected.totals.eligible)
+  assert.deepEqual(native.byTarget, expected.byTarget)
+  assert.equal(logged.length, 2)
+  assert.ok(logged.every(line => line.includes('50.00%')))
+  const checks = 40
+  const arms = [{label: 'fluent-check', run: fluentRun(fc)}, {label: 'fast-check with manual counts', run: nativeRun}]
+  if (baseline !== undefined) arms.unshift({label: 'fluent-check baseline', run: fluentRun(baseline)})
+  console.log(JSON.stringify({mode, runtime: process.version, fastCheckVersion: fast.__version,
+    checksPerBatch: checks, drawsPerBatch: draws * checks, observations: expected, nativeStatistics: logged,
+    timings: measure(arms, checks)}))
+}
+
+const workloads = {confidence, coverage}
+assert.ok(Object.hasOwn(workloads, mode), 'Choose the confidence or coverage workload')
+workloads[mode]()

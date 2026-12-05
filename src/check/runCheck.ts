@@ -9,6 +9,7 @@ import {FluentResult, type FluentReplayEvidence} from '../FluentResult.js'
 import {fixReplayBindings} from './fixReplayBindings.js'
 import {Verbosity, StatisticsContext as StatisticsContextClass} from '../statistics.js'
 import {DefaultStatisticsAggregator} from '../statisticsAggregator.js'
+import {verifyCoverage, type VerifyCoverageOptions} from '../statisticsCoverage.js'
 import {createProgressReporter, createResultReporter, createExecutionLogger} from '../reportingConfig.js'
 import {
   buildStatisticsInput,
@@ -25,7 +26,7 @@ export interface ExecutionConfig {
   strategyFactory?: FluentStrategyFactory
   rngBuilder?: (seed: number) => () => number
   seed?: number | undefined
-  coverage?: boolean
+  coverage?: VerifyCoverageOptions
 }
 
 /**
@@ -47,7 +48,7 @@ export function prepareCheckExecution<Rec extends {}>(
   const executableScenario = createExecutableScenario(scenario)
   const {targetConfidence, minConfidence, passRateThreshold} = factory.configuration
   const usesConfidence = targetConfidence !== undefined || minConfidence !== undefined || passRateThreshold !== undefined
-  const statisticalMode = executionConfig.coverage === true ? 'coverage' : usesConfidence ? 'confidence' : undefined
+  const statisticalMode = executionConfig.coverage !== undefined ? 'coverage' : usesConfidence ? 'confidence' : undefined
   const explorer = factory.buildExplorer(statisticalMode)
   const shrinker = factory.buildShrinker()
   const shrinkBudget = factory.buildShrinkBudget()
@@ -55,6 +56,7 @@ export function prepareCheckExecution<Rec extends {}>(
 
   const explorationBudget: ExplorationBudget = {
     maxTests: factory.configuration.sampleSize ?? 1000,
+    ...(executionConfig.coverage !== undefined && {collectCoverage: true}),
     ...(factory.configuration.targetConfidence !== undefined && {
       targetConfidence: factory.configuration.targetConfidence
     }),
@@ -390,9 +392,14 @@ function resolveFailedOutcome<Rec extends {}>(
  */
 export function buildResult<Rec extends {}, Inputs extends {} = Partial<Rec>>(
   context: CheckExecutionContext<Rec>,
-  outcome: CheckOutcome<Rec>
+  outcome: CheckOutcome<Rec>,
+  coverage?: VerifyCoverageOptions
 ): FluentResult<Rec, Inputs> {
   const statistics = context.statisticsAggregator.aggregate(outcome.statisticsInput)
+  if (coverage !== undefined) {
+    const verification = verifyCoverage(context.scenario, statistics, coverage)
+    if (verification.coverageResults.length > 0) statistics.coverageResults = verification.coverageResults
+  }
   return new FluentResult<Rec, Inputs>(
     outcome.satisfiable,
     outcome.example,
@@ -473,7 +480,7 @@ export function runCheck<Rec extends {}, Inputs extends {} = Partial<Rec>>(
     emitFinalProgress(context, exploration.explorationResult)
 
     const outcome = resolveOutcome(context, exploration)
-    const result = buildResult<Rec, Inputs>(context, outcome)
+    const result = buildResult<Rec, Inputs>(context, outcome, executionConfig.coverage)
 
     context.resultReporter.onComplete(result)
     return result

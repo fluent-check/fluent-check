@@ -9,10 +9,6 @@ export interface VerifyCoverageOptions {
 
 export interface CoverageVerificationResult {
   coverageResults: CoverageResult[]
-  /** Requirements whose intervals are wholly below the target. */
-  unsatisfied: string[]
-  /** Every requirement has enough evidence to establish its target. */
-  allSatisfied: boolean
 }
 
 function binomialInterval(hits: number, trials: number, confidence: number): [number, number] {
@@ -24,17 +20,21 @@ function binomialInterval(hits: number, trials: number, confidence: number): [nu
   return [100 * lower, 100 * upper]
 }
 
+export function coverageConfidence(options: VerifyCoverageOptions): number {
+  const confidence = options.confidence ?? 0.95
+  if (!(confidence > 0 && confidence < 1)) {
+    throw new Error(`Confidence level must be between 0 and 1, got ${confidence}`)
+  }
+  return confidence
+}
+
 /** Compare coverage requirements against a completed fixed-budget sample. */
 export function verifyCoverage<Rec extends {} = {}>(
   scenario: Scenario<Rec>,
   statistics: FluentStatistics,
   options: VerifyCoverageOptions = {}
 ): CoverageVerificationResult {
-  const confidence = options.confidence ?? 0.95
-  if (!(confidence > 0 && confidence < 1)) {
-    throw new Error(`Confidence level must be between 0 and 1, got ${confidence}`)
-  }
-
+  const confidence = coverageConfidence(options)
   const requirements = scenario.nodes.flatMap(node => {
     if (node.type === 'cover') return [{label: node.label, requiredPercentage: node.requiredPercentage}]
     if (node.type === 'coverTable') {
@@ -43,15 +43,15 @@ export function verifyCoverage<Rec extends {} = {}>(
     }
     return []
   })
-  const {coverageHits, testsRun} = statistics
-  const unsatisfied: string[] = []
+  const {coverageHits, coverageObservations, testsRun} = statistics
   const coverageResults = requirements.map((requirement, index): CoverageResult => {
     const {label, requiredPercentage} = requirement
+    const counts = coverageObservations?.byTarget[index]
     const labelCount = statistics.labels !== undefined && Object.hasOwn(statistics.labels, label)
       ? statistics.labels[label] ?? 0
       : 0
     const hits = coverageHits === undefined
-      ? Math.min(testsRun, labelCount)
+      ? counts?.generated ?? Math.min(testsRun, labelCount)
       : coverageHits[index] ?? 0
     const observedPercentage = testsRun > 0 ? 100 * hits / testsRun : 0
     const confidenceInterval: [number, number] = coverageHits !== undefined && testsRun > 0
@@ -59,12 +59,10 @@ export function verifyCoverage<Rec extends {} = {}>(
       : [0, 100]
     const [lower, upper] = confidenceInterval
     const status = requiredPercentage <= lower ? 'met' : requiredPercentage > upper ? 'missed' : 'inconclusive'
-    if (status === 'missed') {
-      unsatisfied.push(`${label}: required ${requiredPercentage}%, observed ${observedPercentage.toFixed(2)}% ` +
-        `(CI: [${lower.toFixed(2)}, ${upper.toFixed(2)}])`)
-    }
-    return {...requirement, observedPercentage, status, satisfied: status === 'met', confidenceInterval, confidence}
+    return {...requirement, observedPercentage, status, satisfied: status === 'met', confidenceInterval, confidence,
+      basis: coverageHits !== undefined && testsRun > 0 ? 'independent-sample' : 'descriptive',
+      ...(counts !== undefined && {counts})}
   })
 
-  return {coverageResults, unsatisfied, allSatisfied: coverageResults.every(result => result.satisfied)}
+  return {coverageResults}
 }

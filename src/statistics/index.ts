@@ -14,6 +14,8 @@ import jstat from 'jstat'
 // Re-export types
 export type {
   CoverageResult,
+  CoverageCounts,
+  CoverageObservations,
   LogLevel,
   LogEntry,
   Logger,

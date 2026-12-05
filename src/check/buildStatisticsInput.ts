@@ -27,6 +27,7 @@ export function buildStatisticsInput(params: StatisticsInputParams): StatisticsA
     ...(explorationResult.independentConfidence !== undefined && {confidence: explorationResult.independentConfidence}),
     ...(explorationResult.confidenceReport !== undefined && {confidenceReport: explorationResult.confidenceReport}),
     ...(explorationResult.coverageHits !== undefined && {coverageHits: explorationResult.coverageHits}),
+    ...(explorationResult.coverageObservations !== undefined && {coverageObservations: explorationResult.coverageObservations}),
     executionTimeMs: timeBreakdown.exploration + timeBreakdown.shrinking,
     counterexampleFound,
     executionTimeBreakdown: timeBreakdown,

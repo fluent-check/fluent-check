@@ -2,6 +2,21 @@
  * Shared type definitions for statistics module.
  */
 
+export interface CoverageCounts {
+  /** A full tuple reached the coverage classifiers. */
+  readonly generated: number
+  /** The tuple produced a passing or failing verdict after preconditions. */
+  readonly eligible: number
+  /** An assertion started, including assertions that subsequently discarded the tuple. */
+  readonly evaluated: number
+}
+
+export interface CoverageObservations {
+  readonly totals: CoverageCounts
+  /** Counts in coverage declaration order. */
+  readonly byTarget: readonly CoverageCounts[]
+}
+
 /**
  * Coverage verification result for a single coverage requirement.
  */
@@ -20,6 +35,10 @@ export interface CoverageResult {
   confidenceInterval: [number, number]
   /** The confidence level used (default 0.95) */
   confidence: number
+  /** Breakdown of observations in this category, when the explorer tracked coverage. */
+  counts?: CoverageCounts
+  /** Whether the generated frequency interval comes from an eligible statistical sample. */
+  basis?: 'independent-sample' | 'descriptive'
 }
 
 /**
@@ -193,6 +212,7 @@ export interface FluentStatistics {
   coverageResults?: CoverageResult[]
   /** Counts per declared coverage target from a completed fixed-budget sample. */
   coverageHits?: readonly number[]
+  coverageObservations?: CoverageObservations
   /** Per-arbitrary statistics (optional, requires withDetailedStatistics()) */
   arbitraryStats?: Record<string, ArbitraryStatistics>
   /** Event counts (optional, tracked when fc.event() is used) */

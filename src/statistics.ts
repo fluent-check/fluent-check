@@ -9,6 +9,8 @@
 export {
   // Types
   type CoverageResult,
+  type CoverageCounts,
+  type CoverageObservations,
   type LogLevel,
   type LogEntry,
   type Logger,

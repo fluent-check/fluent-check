@@ -94,21 +94,24 @@ Verbosity controls how much detail is included:
 
 ### Coverage Reporting
 
-`checkCoverage()` verifies targets declared with `cover` and `coverTable` using a fixed sample of independent universal draws. Each entry in `statistics.coverageResults` gives the observed percentage, an exact binomial confidence interval, and a `status` of `met`, `missed`, or `inconclusive`. A confirmed miss raises an error. The `satisfied` flag is true for `met`.
+`checkCoverage()` verifies targets declared with `cover` and `coverTable` using independent universal draws. Each entry in `statistics.coverageResults` gives the observed generated percentage, an exact binomial confidence interval, a `status` of `met`, `missed`, or `inconclusive`, and coverage stage counts when available. The `satisfied` flag is true for `met`.
 
 ```typescript
 const result = fc.scenario()
   .forall('n', fc.integer(-10, 10))
   .cover(40, ({n}) => n < 0, 'negative')
   .then(({n}) => n + 0 === n)
-  .checkCoverage({ confidence: 0.99 })
+  .checkCoverage({confidence: 0.99, throwOnMiss: false, seed: 42})
 
 for (const entry of result.statistics.coverageResults ?? []) {
-  console.log(entry.label, entry.observedPercentage.toFixed(1), entry.status)
+  console.log(entry.label, entry.status, entry.counts)
 }
+result.assertComplete()
+result.assertSatisfiable()
+result.assertCoverage()
 ```
 
-Read the coverage entries from the returned result to include them in a custom report. [Sampling and interval assumptions](statistical-confidence.md#coverage-targets)
+Result reporters receive the completed coverage entries. A default confirmed miss throws `CoverageError` with the full report and any property counterexample in `.result`. The text and Markdown formatters display the coverage stages and JSON preserves the structured statistics. [Sampling and interval assumptions](statistical-confidence.md#coverage-targets)
 
 ### Events and targets
 
