@@ -79,6 +79,8 @@ On Node 26 the last-split benchmark fell from 6.65 ms to 0.30 ms per 200 solves 
 
 ## Reproduction
 
+The [symmetry study](search-symmetry.md#interchangeable-jobs-and-quantified-inputs) checks schedule feasibility on canonical job groups and measures which dispatch failures sorting the jobs would hide.
+
 ```sh
 npm run build
 node --cpu-prof scripts/benchmark-quantified-scheduling.mjs

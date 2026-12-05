@@ -18,4 +18,6 @@ The [roadmap](roadmap.md) records delivered features and remaining work. The [li
 
 The [advanced fast-check ports](research/fast-check-ports.md) compare recursive generators, stateful command traces, and asynchronous scheduling with equivalent headless FluentCheck examples.
 
+The [symmetry study](research/search-symmetry.md) measures representative domains for trees and schedules and checks when those reductions preserve the original proof.
+
 The [scheduler study](research/quantified-scheduling.md) includes experiments with dependent finite domains and constraint lowering. Those solvers run as benchmark prototypes. The [evidence archive](evidence/README.md), [API ergonomics study](research/fluent-api-ergonomics/README.md), and [performance baseline](performance/baseline-report.md) document the methods and results from the versions studied.
