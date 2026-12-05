@@ -301,6 +301,14 @@ describe('Arbitrary Laws', () => {
       expect(failed, `Failed: ${failed.map(f => `${f.law}: ${f.message}`).join(', ')}`).to.be.empty
     })
 
+    it('accepts an estimated shrink domain that has no eligible draws', () => {
+      const arbitrary = fc.integer(0, 100).filter(x => x >= 51)
+      const initial = {value: 51, original: 51}
+      expect(arbitrary.shrink(initial).size().value).to.be.greaterThan(0)
+      expect(shrinkingLaws.shrinkProducesValidArbitrary(arbitrary, initial).passed).to.equal(true)
+      expect(shrinkingLaws.shrinkTermination(arbitrary, initial).passed).to.equal(true)
+    })
+
     it('handles chained arbitrary', () => {
       const chained = fc.integer(1, 5).chain(n => fc.array(fc.constant(n), n, n))
       const results = arbitraryLaws.check(chained)

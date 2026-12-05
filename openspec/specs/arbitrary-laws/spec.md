@@ -60,11 +60,12 @@ The system SHALL verify that shrinking produces values that are "smaller" than t
 
 ### Requirement: Shrink Termination Law
 
-The system SHALL verify that repeated shrinking eventually produces `NoArbitrary`.
+The system SHALL verify that repeated shrinking stops producing candidates within the configured limit.
 
 #### Scenario: Shrinking converges
 - **WHEN** shrinking is applied iteratively starting from any pick
-- **THEN** the process SHALL eventually produce an arbitrary with `size().value === 0`
+- **THEN** the process SHALL reach an exact empty domain or an estimated domain whose bounded candidate draw returns no value
+- **AND** an unavailable draw from an estimated domain SHALL NOT be interpreted as an exact size
 
 ### Requirement: Filter Respects Predicate Law
 

@@ -82,8 +82,8 @@ export const samplingLaws = {
     if (samples.length > n) {
       return fail(law, `Expected at most ${n} samples, got ${samples.length}`)
     }
-    // If size is 0, we should get 0 samples
-    if (arb.size().value === 0 && samples.length > 0) {
+    const size = arb.size()
+    if (size.type === 'exact' && size.value === 0 && samples.length > 0) {
       return fail(law, `Empty arbitrary (size 0) produced ${samples.length} samples`)
     }
     return pass(law)
@@ -154,37 +154,34 @@ export const shrinkingLaws = {
     const law = 'shrinkingLaws.shrinkProducesValidArbitrary'
     const shrunk = arb.shrink(pick)
 
-    // The shrunk arbitrary should be usable (can sample from it or it's empty)
-    const shrunkSize = shrunk.size().value
-    if (shrunkSize > 0) {
-      // If it has non-zero size, we should be able to sample from it
-      const samples = shrunk.sample(1)
-      if (samples.length === 0) {
-        return fail(law, 'Shrunk arbitrary has non-zero size but produced no samples')
-      }
+    const sample = shrunk.sample(1)[0]
+    if (sample === undefined) {
+      const size = shrunk.size()
+      return size.type === 'exact' && size.value > 0
+        ? fail(law, 'Shrunk arbitrary has non-zero exact size but produced no samples') : pass(law)
+    }
+    if (!shrunk.canGenerate(sample)) {
+      return fail(law, 'Shrunk arbitrary generated a value outside its domain', sample.value)
     }
     return pass(law)
   },
 
   /**
-   * Repeated shrinking eventually converges to NoArbitrary (size 0).
+   * Repeated shrinking eventually stops producing candidates.
    */
   shrinkTermination: <T>(arb: Arbitrary<T>, pick: FluentPick<T>, maxIterations = 100): LawResult => {
     const law = 'shrinkingLaws.shrinkTermination'
     let current = arb.shrink(pick)
-    let iterations = 0
-
-    while (current.size().value > 0 && iterations < maxIterations) {
+    for (let iteration = 0; ; iteration++) {
       const sample = current.sample(1)[0]
-      if (sample === undefined) break
+      if (sample === undefined) {
+        const size = current.size()
+        return size.type === 'exact' && size.value > 0
+          ? fail(law, 'Shrinking stopped producing samples from a non-empty exact domain') : pass(law)
+      }
+      if (iteration >= maxIterations) return fail(law, `Shrinking did not terminate after ${maxIterations} iterations`)
       current = current.shrink(sample)
-      iterations++
     }
-
-    if (current.size().value > 0) {
-      return fail(law, `Shrinking did not terminate after ${maxIterations} iterations`)
-    }
-    return pass(law)
   },
 
   /**
