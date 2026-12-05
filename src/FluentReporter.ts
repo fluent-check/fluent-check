@@ -1,4 +1,4 @@
-import type {FluentResult} from './FluentCheck.js'
+import {describeExhaustion, type FluentResult} from './FluentResult.js'
 import type {FluentStatistics, HistogramBin} from './statistics.js'
 import * as md from 'ts-markdown-builder'
 
@@ -28,11 +28,15 @@ export class FluentReporter extends Error {
     this.name = 'Property not satisfiable'
 
     const msg: string[] = []
-    msg.push('\n\nCounter-example:')
-    msg.push(JSON.stringify(result.example, null, 2))
+    if (result.completion === 'exhausted') {
+      msg.push(`\n\n${describeExhaustion(result)}`)
+    } else {
+      msg.push('\n\nCounter-example:')
+      msg.push(JSON.stringify(result.example, null, 2))
+    }
 
     if (result.seed !== undefined) {
-      msg.push(`\nSeed: ${result.seed} (use .withSeed(${result.seed}) to reproduce)`)
+      msg.push(`\nSeed: ${result.seed} (use .check({seed: ${result.seed}}) to reproduce)`)
     }
 
     msg.push('')

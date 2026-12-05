@@ -1,5 +1,6 @@
 import * as fc from '../src/index'
 import {it} from 'mocha'
+import {expect} from 'chai'
 import {smallInt, assertSatisfiableWithExample, assertExistentialWitness, seededScenario} from './test-utils.js'
 
 describe('Integer tests', () => {
@@ -29,13 +30,13 @@ describe('Integer tests', () => {
     assertExistentialWitness(fc.integer(-100, -1), a => a % 13 === 0, -13, 'a')
   })
 
-  it('finds that summing two positive numbers in a range nevers returns zero', () => {
-    fc.scenario()
+  it('exhausts the search for a positive number that sums to zero with another positive number', () => {
+    const result = fc.scenario()
       .forall('a', fc.integer(5, 10))
       .exists('b', fc.integer(1, 2))
       .then(({a, b}) => a + b === 0)
       .check()
-      .assertNotSatisfiable()
+    expect(result.outcome).to.equal('exhausted')
   })
 
   it('finds two elements such that a + b === 10', () => {

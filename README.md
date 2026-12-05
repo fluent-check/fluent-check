@@ -129,7 +129,8 @@ result.assertExample({ a: 0 });  // The neutral element of addition
 | Method | Description |
 |--------|-------------|
 | `assertSatisfiable(message?)` | Throws if property is NOT satisfiable |
-| `assertNotSatisfiable(message?)` | Throws if property IS satisfiable |
+| `assertNotSatisfiable(message?)` | Requires a counterexample and throws on inconclusive searches |
+| `assertComplete(message?)` | Throws when the search stops without a completed outcome |
 | `assertExample(expected, message?)` | Throws if example doesn't match (partial match) |
 
 Error messages automatically include:

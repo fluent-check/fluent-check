@@ -1,0 +1,33 @@
+# FluentCheck improvement roadmap
+
+Make results trustworthy first, improve ordinary property tests next, and then validate bounded quantified search on a real workload. The milestones below use the behavior observed on `main` at `827e1af`. The [library comparison](fluentcheck-comparison.md) contains the runnable probes.
+
+## 1. Make outcomes and shrinking trustworthy
+
+Start with the existing outcome proposal. Expose distinct results for a counterexample, a witness, a completed sampled run, and budget exhaustion. Keep `satisfiable` for compatibility and update assertions and reporting to use the explicit outcome. The first regression test should search for `1` in `{0, 1}` with one draw forced to `0`. The check should report an inconclusive search, and `assertNotSatisfiable()` should reject that result. Cover the same case under `forall().exists()`, where an unfinished inner search currently risks being reported as a counterexample. [Outcome proposal](../openspec/changes/update-fluentresult-outcomes/proposal.md) · [Nested quantifier evaluation](../src/strategies/explorer/NestedLoopExplorer.ts)
+
+Follow with the filtered shrinker. A filter accepting only `13` and `80` should keep `13` eligible when shrinking from `80`, even when every corner case fails the filter. Check that accepted shrinks stay in the generator's domain, are strictly simpler under its ordering, and still reproduce the original failure. Keep heuristic priorities within an evaluation budget and preserve a fallback for the rest of the candidate space. [Shrinking findings and design](research/shrink-candidate-prioritization.md)
+
+The outcome contract now distinguishes all four cases and preserves exhaustion through reporting and coverage. The three-binding CPU benchmark identified unwrap work as the largest cost. Reusing a single conversion of each tuple reduced the profiled median for 300 checks from 139.6 ms to 84.5 ms on the local Node 26 runner, with the same 1,530,900 evaluations over seven measured batches. The filtered-shrinker correction is the next part of this milestone. [Result contract](reporting.md#using-check-as-a-data-api)
+
+## 2. Improve sampling for ordinary universal checks
+
+With three inputs and a budget of 1,000, the current nested runner evaluated 729 combinations using just nine distinct values for the first input. Draw fresh complete tuples for `forall()`-only checks and preserve nested evaluation for mixed quantifiers. Use the tuple-sampling proposal as the starting point. [Current sample allocation](../src/strategies/explorer/AbstractExplorer.ts) · [Tuple-sampling proposal](../openspec/changes/add-tuple-sampling-explorer/proposal.md)
+
+Compare the two runners on seeded tests with known failures at matched predicate-evaluation budgets. Include bugs that depend on one input and bugs that depend on a combination. Record distinct inputs, evaluations, and detection rates. Check seeded replay and shrinking before switching the default.
+
+## 3. Validate bounded quantified search on a real workload
+
+Start with explicit finite domains. Use tiny exhaustive oracles to check quantifier order and distinguish a complete search from one that exhausted its budget. Return replayable witnesses and counterexamples where available. Base exhaustive conclusions on the values actually enumerated. [Exhaustive-generation proposal](../openspec/changes/add-exhaustive-small-arbitraries/proposal.md)
+
+Pilot the feature on a small allocator or scheduler. When the production solver rejects a feasible instance, the test should return a shrunk instance and the valid assignment the solver missed. Compare the test against fast-check with a hand-written search at the same evaluation budget. Agreement with an independent oracle is required. Less test code or a materially easier failure to reproduce and diagnose would justify expanding the feature.
+
+## 4. Define how confidence and coverage are measured
+
+Start with a fixed budget of independent draws from a stated distribution. Label each coverage target as met, missed, or inconclusive. For a 10% target with zero hits in 20 trials, the current interval overlaps the target, so the result should be inconclusive. Calibrate the method on multiple input bindings, including the documented case where an unused input inflated the reported confidence. Add early stopping once the inference remains valid at the stopping time under the sampling assumptions. [Current coverage rule](../src/statisticsCoverage.ts) · [Confidence reproduction](fluentcheck-comparison.md#observed-behavior-and-limits) · [Confidence sequences](https://arxiv.org/abs/1810.08240)
+
+## Release work in parallel
+
+At the roadmap review on December 5, 2026, `master` was the published default branch, the Node CI workflow targeted `main`, and the public npm registry returned HTTP 404 for `fluent-check`. Align CI with the branch used for releases and add a packaged-install smoke test in a clean consumer project. Verify a runtime import and TypeScript declarations from the resulting package on a supported Node version. [Published repository](https://github.com/fluent-check/fluent-check) · [CI workflow](../.github/workflows/node.js.yml) · [npm registry lookup](https://registry.npmjs.org/fluent-check)
+
+Defer full Monte Carlo Tree Search and broader generator work until the bounded-search pilot shows a measurable benefit.

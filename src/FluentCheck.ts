@@ -408,21 +408,15 @@ export class FluentCheck<
     }
 
     // Create new result with coverage verification
-    const coverageResult = new FluentResult<Rec>(
-      result.satisfiable && verification.allSatisfied,
-      result.example,
-      updatedStatistics,
-      result.seed,
-      result.skipped
-    )
-
     // Throw error if any requirements not satisfied
     if (!verification.allSatisfied) {
       const unsatisfiedList = verification.unsatisfied.map(req => `  - ${req}`).join('\n')
       throw new Error(`Coverage requirements not satisfied:\n${unsatisfiedList}`)
     }
 
-    return coverageResult
+    return new FluentResult<Rec>(
+      result.satisfiable, result.example, updatedStatistics, result.seed, result.skipped, result.outcome, result.reason
+    )
   }
 
   static unwrapFluentPick<T>(testCase: BoundTestCase<Record<string, T>>): ValueResult<T> {

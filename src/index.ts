@@ -1,7 +1,7 @@
 import {FluentCheck} from './FluentCheck.js'
 import {FluentStrategyFactory} from './strategies/FluentStrategyFactory.js'
 export {expect, FluentReporter, type FormatStatisticsOptions} from './FluentReporter.js'
-export {FluentResult} from './FluentResult.js'
+export {FluentResult, type FluentOutcome, type FluentResultReason} from './FluentResult.js'
 export {PreconditionFailure, pre} from './check/preconditions.js'
 export {event, target} from './statisticsEvents.js'
 export {type ProgressInfo, type CheckOptions} from './check/CheckOptions.js'

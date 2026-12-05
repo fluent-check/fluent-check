@@ -13,16 +13,19 @@ By default, `check()` has no reporting side effects. If you don’t pass any rep
 
 ```typescript
 const result = fc.scenario()
-  .forall('x', fc.integer())
+  .forall('x', fc.integer(0, 10_000))
   .then(({x}) => x >= 0)
   .check() // no progress callbacks, no logging
 
 // Assert on structured data only
 expect(result.satisfiable).to.equal(true)
+expect(result.outcome).to.equal('sampled-pass')
 expect(result.statistics.testsRun).to.equal(1000)
 ```
 
 No console output is produced unless you explicitly enable logging options.
+
+Read `result.outcome` to distinguish a sampled pass, witness, counterexample, or exhausted search. `result.completion` distinguishes complete and exhausted runs, and `result.reason` provides context when a search was exhausted or a counterexample was found. Test counts are in `statistics.testsRun` and `skipped`. A universal run can retain `satisfiable: true` when stopped early for compatibility. Use `assertComplete()` when the caller requires a completed run. `assertNotSatisfiable()` and `assertCounterExample()` require evidence of a failure.
 
 ## Logging statistics
 

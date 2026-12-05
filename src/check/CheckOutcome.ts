@@ -1,4 +1,5 @@
 import type {StatisticsAggregationInput} from '../statisticsAggregator.js'
+import type {FluentResultReason} from '../FluentResult.js'
 
 /**
  * Outcome of check() after exploration and optional shrinking.
@@ -18,16 +19,17 @@ export type CheckOutcome<Rec extends {}> =
 interface BaseOutcome<Rec extends {}> {
   readonly satisfiable: boolean
   readonly example: Rec
+  readonly reason?: FluentResultReason
   readonly statisticsInput: StatisticsAggregationInput
 }
 
 export interface ForallPassOutcome<Rec extends {}> extends BaseOutcome<Rec> {
-  readonly kind: 'forall-pass'
+  readonly kind: 'sampled-pass'
   readonly satisfiable: true
 }
 
 export interface ExistsPassOutcome<Rec extends {}> extends BaseOutcome<Rec> {
-  readonly kind: 'exists-pass'
+  readonly kind: 'witness'
   readonly satisfiable: true
 }
 
@@ -37,6 +39,6 @@ export interface ExhaustedOutcome<Rec extends {}> extends BaseOutcome<Rec> {
 }
 
 export interface FailedOutcome<Rec extends {}> extends BaseOutcome<Rec> {
-  readonly kind: 'failed'
+  readonly kind: 'counterexample'
   readonly satisfiable: false
 }

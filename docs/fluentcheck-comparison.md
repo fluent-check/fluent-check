@@ -22,7 +22,7 @@ These probes ran against the local source at `38bd86c` with the working-tree cha
 | Probe | Observed result |
 | --- | --- |
 | Mixed quantifiers over `{0, 1}` with the predicate `x === y` | `forall(x).exists(y)` passes because each `x` can have its own match. `exists(y).forall(x)` fails under nested exploration because it requires one common `y`. The flat prototype passes the latter by testing pairs at the same sample index. [Nested explorer](../src/strategies/explorer/NestedLoopExplorer.ts) · [Flat prototype](../src/strategies/FlatExplorer.ts) |
-| One draw to find `1` in `{0, 1}`, with the generator forced to draw `0` | The result has `satisfiable: false` and an empty example. `assertNotSatisfiable()` accepts the result, and `assertSatisfiable()` describes the empty example as a counterexample. The draw exhausted the budget while a witness still existed in the domain. [Outcome handling](../src/check/runCheck.ts) · [Public assertions](../src/FluentResult.ts) |
+| One draw to find `1` in `{0, 1}`, with the generator forced to draw `0` | The original result allowed `assertNotSatisfiable()` to succeed. The check now returns `outcome: 'exhausted'` with reason `no-witness`. The legacy boolean remains `false`, and both satisfiability assertions explain that the search ran out of evidence. [Outcome handling](../src/check/runCheck.ts) · [Public assertions](../src/FluentResult.ts) |
 | Always-passing property, asking for 95% confidence that the pass rate exceeds 99.9% | `checkWithConfidence(0.95)` at the default 1,000-test budget reports 63.27% confidence and `satisfiable: true`. A 4,000-test budget gives the runner room to reach 95.03% at 3,000 tests. Setting `withMinConfidence(0.95)` and raising `maxIterations` while keeping `sampleSize` at 1,000 still runs 1,000 evaluations because the default explorer prepares its samples from `sampleSize`. [Confidence calculation](../src/statistics/confidence/bayesianConfidence.ts) · [Budget evaluation](../src/strategies/explorer/AbstractExplorer.ts) |
 | Property failing on exactly 1% of the integers in `1..100_000`, same 100 seeds and 4,000-test budget | A target of 95% confidence that the pass rate exceeds 99.9% was reached in **0 of 100** runs with `x` alone and **65 of 100** with an additional quantified `y` ignored by the predicate. The first claimed result with `y` recorded 3,000 passing evaluations from just 48 distinct `x` values. The nested explorer reuses sampled `x` values across combinations, and the confidence calculation counts every evaluation. [Sampling implementation](../src/strategies/explorer/AbstractExplorer.ts) · [Sample-budget study](evidence/README.md#18-sample-budget-distribution-study) |
 | Require a coverage label on 10% of cases, with zero hits in 20 trials | `checkCoverage()` marks the requirement satisfied because the upper end of its 95% Wilson interval is 16.11%. The target is still plausible under this rule. An interval spanning the target also admits frequencies below it. [Coverage implementation](../src/statisticsCoverage.ts) |
@@ -34,6 +34,7 @@ The repository's [evidence suite](evidence/README.md) contains reproducible expe
 
 ```sh
 node --import tsx --input-type=module <<'JS'
+import assert from 'node:assert/strict'
 import * as fc from './src/index.ts'
 import {FlatExplorer} from './src/strategies/FlatExplorer.ts'
 
@@ -55,8 +56,8 @@ const exhausted = fc.scenario()
   .exists('x', bit)
   .then(({x}) => x === 1)
   .check()
-exhausted.assertNotSatisfiable()
-console.log('exhausted', {satisfiable: exhausted.satisfiable, example: exhausted.example})
+assert.throws(() => exhausted.assertNotSatisfiable(), /without finding a witness/)
+console.log('exhausted', {outcome: exhausted.outcome, reason: exhausted.reason})
 
 const defaultBudget = fc.scenario().forall('x', fc.integer())
   .then(() => true).checkWithConfidence(0.95, {seed: 42})
@@ -107,6 +108,8 @@ JS
 </details>
 
 ## Where to invest
+
+See the [improvement roadmap](roadmap.md) for the order of work and the checks for each milestone.
 
 1. **Expose why a search ended.** Return distinct outcomes for a witness or counterexample, a conclusion established by exhaustive search over a declared finite domain, and an inconclusive search. Make assertions and reports honor that distinction. Use tiny exhaustive domains as an independent oracle for quantifier ordering, and check that shrinking preserves the result and produces replayable evidence. The existing outcome proposal is a starting point for exposing completion. [OpenSpec outcome proposal](../openspec/changes/update-fluentresult-outcomes/proposal.md)
 2. **Tie pass-rate and coverage claims to the sampling design.** Start with fresh draws of complete inputs from a declared fixed distribution. Keep corner-case search available for bug finding. For coverage, a lower bound at or above the minimum supports meeting the requirement and an upper bound below it supports missing it. An interval spanning the target is inconclusive. Start with a fixed sample budget and an interval appropriate to the model. If early stopping is needed, use a sequential method with validity at the stopping time under its sampling assumptions. [Confidence sequences](https://arxiv.org/abs/1810.08240)

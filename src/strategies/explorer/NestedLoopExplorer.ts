@@ -1,6 +1,5 @@
 import type {FluentPick} from '../../arbitraries/index.js'
 import type {QuantifierNode} from '../../Scenario.js'
-import type {ExecutableQuantifier} from '../../ExecutableScenario.js'
 import type {BoundTestCase} from '../types.js'
 import {AbstractExplorer, type Explorer} from './AbstractExplorer.js'
 import type {
@@ -42,9 +41,7 @@ class NestedLoopSemantics<Rec extends {}> implements QuantifierSemantics<Rec> {
     let sawBudgetLimit = false
     let allPassed = true
     let lastWitness: BoundTestCase<Rec> | undefined
-    const hasInnerExists = this.hasInnerExistential(frame.ctx.quantifiers, frame.index + 1)
-
-    const result = this.forEachSample(frame, next, (outcome, testCase) => {
+    const result = this.forEachSample(frame, next, (outcome) => {
       if (outcome.kind === 'fail') {
         return frame.ctx.outcomes.fail(outcome.counterexample)
       }
@@ -56,9 +53,6 @@ class NestedLoopSemantics<Rec extends {}> implements QuantifierSemantics<Rec> {
         sawBudgetLimit = true
         allPassed = false
         return 'break'
-      }
-      if (hasInnerExists) {
-        return frame.ctx.outcomes.fail(testCase)
       }
       allPassed = false
       return 'continue'
@@ -101,10 +95,6 @@ class NestedLoopSemantics<Rec extends {}> implements QuantifierSemantics<Rec> {
     sample: FluentPick<unknown>
   ): BoundTestCase<Rec> {
     return {...frame.testCase, [frame.quantifier.name]: sample}
-  }
-
-  private hasInnerExistential(quantifiers: readonly ExecutableQuantifier[], startIndex: number) {
-    return quantifiers.slice(startIndex).some(q => q.type === 'exists')
   }
 
   /**

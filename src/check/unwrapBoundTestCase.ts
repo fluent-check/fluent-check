@@ -7,7 +7,12 @@ export function unwrapBoundTestCase<Rec extends {}>(boundTestCase: BoundTestCase
   const result: Record<string, unknown> = {}
   for (const key in boundTestCase) {
     if (Object.prototype.hasOwnProperty.call(boundTestCase, key)) {
-      result[key] = boundTestCase[key].value
+      const value = boundTestCase[key].value
+      if (key === '__proto__') {
+        Object.defineProperty(result, key, {value, enumerable: true, writable: true, configurable: true})
+      } else {
+        result[key] = value
+      }
     }
   }
   return result as Rec

@@ -266,7 +266,7 @@ function resolvePassedOutcome<Rec extends {}>(
     const example = extractExistentialWitness(scenario, shrinkResult.result.minimized)
 
     return {
-      kind: 'exists-pass',
+      kind: scenario.quantifiers[0]?.type === 'exists' ? 'witness' : 'sampled-pass',
       satisfiable: true,
       example,
       statisticsInput: buildStatisticsInput({
@@ -283,7 +283,7 @@ function resolvePassedOutcome<Rec extends {}>(
 
   // For forall-only scenarios that pass, return empty example
   return {
-    kind: 'forall-pass',
+    kind: 'sampled-pass',
     satisfiable: true,
     example: {} as Rec,
     statisticsInput: buildStatisticsInput({
@@ -309,6 +309,8 @@ function resolveExhaustedOutcome<Rec extends {}>(
   return {
     kind: 'exhausted',
     satisfiable,
+    reason: context.scenario.hasExistential ? 'no-witness'
+      : explorationResult.testsRun === explorationResult.skipped ? 'no-valid-tests' : 'budget-exhausted',
     example: {} as Rec,
     statisticsInput: buildStatisticsInput({
       explorationResult,
@@ -356,8 +358,9 @@ function resolveFailedOutcome<Rec extends {}>(
   })
 
   return {
-    kind: 'failed',
+    kind: 'counterexample',
     satisfiable: false,
+    reason: 'counterexample',
     example: unwrapBoundTestCase(shrinkResult.result.minimized),
     statisticsInput: buildStatisticsInput({
       explorationResult,
@@ -384,7 +387,9 @@ export function buildResult<Rec extends {}>(
     outcome.example,
     statistics,
     context.randomGenerator.seed,
-    outcome.statisticsInput.skipped
+    outcome.statisticsInput.skipped,
+    outcome.kind,
+    outcome.reason
   )
 }
 

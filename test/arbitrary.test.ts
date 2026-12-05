@@ -190,10 +190,11 @@ describe('Arbitrary tests', () => {
 
     it('filters should exclude corner cases, even after shrinking', () => {
       const result = fc.scenario()
-        .exists('a', fc.integer(-20, 20).filter(a => a !== 0))
+        .forall('a', fc.integer(-20, 20).filter(a => a !== 0))
         .then(({a}) => a % 11 === 0 && a !== 11 && a !== -11)
         .check()
       assertNotSatisfiable(result)
+      expect(result.example.a).to.not.equal(0)
     })
 
     it('should allow integers to be both mapped and filtered', () => {
@@ -245,10 +246,11 @@ describe('Arbitrary tests', () => {
 
       it('suchThat should exclude corner cases appropriately', () => {
         const result = fc.scenario()
-          .exists('a', fc.integer(-20, 20).suchThat(a => a !== 0))
+          .forall('a', fc.integer(-20, 20).suchThat(a => a !== 0))
           .then(({a}) => a % 11 === 0 && a !== 11 && a !== -11)
           .check()
         assertNotSatisfiable(result)
+        expect(result.example.a).to.not.equal(0)
       })
     })
   })

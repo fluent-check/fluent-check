@@ -44,7 +44,7 @@ FluentCheck builds an immutable Scenario AST (see `.buildScenario()`) and execut
 At a high level:
 
 - For pure `forall` scenarios, execution searches for a counterexample. Finding one makes the result unsatisfiable.
-- For scenarios with at least one `exists`, execution searches for a witness. Finding one can satisfy the scenario. A search that exhausts its budget without a witness currently returns `satisfiable: false`, which can also occur when a witness exists outside the sampled inputs.
+- For scenarios with at least one `exists`, execution searches for a witness. Finding one can satisfy the scenario. An unfinished search returns `outcome: 'exhausted'` and keeps `satisfiable: false` for compatibility. `assertNotSatisfiable()` raises an exhaustion error in that case. [Result reporting](reporting.md#using-check-as-a-data-api)
 
 Shrinking behavior:
 

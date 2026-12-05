@@ -20,10 +20,10 @@ describe('Composite tests', () => {
 
     it('finds no string with length 3 in a composite', () => {
       fc.scenario()
-        .exists('a', fc.union(fc.string(0, 2), fc.string(4, 6)))
-        .then(({a}) => a.length === 3)
+        .forall('a', fc.union(fc.string(0, 2), fc.string(4, 6)))
+        .then(({a}) => a.length !== 3)
         .check()
-        .assertNotSatisfiable()
+        .assertSatisfiable()
     })
   })
 

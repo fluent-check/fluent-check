@@ -1,5 +1,6 @@
 import * as fc from '../src/index'
 import {it} from 'mocha'
+import {expect} from 'chai'
 import {assertSatisfiableWithExample, assertUniversalProperty} from './test-utils.js'
 
 describe('Boolean tests', () => {
@@ -12,13 +13,13 @@ describe('Boolean tests', () => {
     assertSatisfiableWithExample(result, {a: true, b: true})
   })
 
-  it('finds that some booleans are false', () => {
-    fc.scenario()
+  it('exhausts the search for a boolean that makes the conjunction always true', () => {
+    const result = fc.scenario()
       .exists('b', fc.boolean())
       .forall('a', fc.boolean())
       .then(({a, b}) => a === true && b === true)
       .check()
-      .assertNotSatisfiable()
+    expect(result.outcome).to.equal('exhausted')
   })
 
   it('finds that self-XOR returns true', () => {

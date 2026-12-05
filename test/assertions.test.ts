@@ -4,6 +4,94 @@ import {expect} from 'chai'
 import {assertSatisfiableWithExample} from './test-utils.js'
 
 describe('FluentResult assertion methods', () => {
+  describe('check outcomes', () => {
+    const smallSearch = () => fc.scenario()
+      .config(fc.strategy().withSampleSize(5).withRandomGenerator(() => () => 0, 42))
+
+    it('reports a missed existential witness as exhaustion', () => {
+      const result = fc.scenario()
+        .config(fc.strategy().withSampleSize(1).withRandomGenerator(() => () => 0, 42))
+        .exists('x', fc.integer(0, 1))
+        .then(({x}) => x === 1)
+        .check()
+
+      expect(result).to.include({outcome: 'exhausted', reason: 'no-witness', satisfiable: false})
+      expect(result.completion).to.equal('exhausted')
+      expect(result.example).to.deep.equal({})
+      expect(() => result.assertComplete()).to.throw(/without finding a witness/)
+      expect(() => result.assertNotSatisfiable()).to.throw(/without finding a witness/)
+      expect(() => result.assertCounterExample({})).to.throw(/without finding a witness/)
+      expect(() => result.assertSatisfiable('Example search')).to.throw(/Example search:.*witness.*seed: 42/)
+      expect(() => fc.expect(result)).to.throw(fc.FluentReporter, /without finding a witness/)
+    })
+
+    it('keeps an unfinished inner existential search inconclusive', () => {
+      const result = smallSearch()
+        .forall('x', fc.constant(0))
+        .exists('y', fc.integer(0, 1))
+        .then(({x, y}) => x + y === 1)
+        .check()
+
+      expect(result.statistics.testsRun).to.equal(4)
+      expect(result.outcome).to.equal('exhausted')
+      expect(result.example).to.deep.equal({})
+    })
+
+    it('distinguishes sampled passes, witnesses and actual counterexamples', () => {
+      const universal = smallSearch().forall('x', fc.constant(0))
+      const pass = universal.then(() => true).check()
+      pass.assertComplete()
+      expect(pass.outcome).to.equal('sampled-pass')
+      expect(smallSearch().exists('x', fc.constant(1)).check().outcome).to.equal('witness')
+      const fail = universal.then(() => false).check()
+      expect(fail.outcome).to.equal('counterexample')
+      expect(fail.reason).to.equal('counterexample')
+      fail.assertCounterExample({x: 0})
+    })
+
+    it('records a universal run with only discarded cases as incomplete', () => {
+      const result = smallSearch().forall('x', fc.constant(0)).then(() => {
+        fc.pre(false)
+        return true
+      }).check()
+
+      expect(result).to.include({outcome: 'exhausted', reason: 'no-valid-tests', satisfiable: true})
+      expect(result.skipped).to.equal(5)
+      expect(() => result.assertComplete()).to.throw(/without evaluating a valid test case/)
+    })
+
+    it('distinguishes early budget exhaustion from a completed universal run', () => {
+      const result = fc.scenario()
+        .config(fc.strategy().withSampleSize(10).withMaxIterations(2))
+        .forall('x', fc.constant(0))
+        .check()
+
+      expect(result).to.include({outcome: 'exhausted', reason: 'budget-exhausted', satisfiable: true})
+      expect(result.statistics.testsRun).to.equal(2)
+      fc.expect(result)
+      expect(() => result.assertComplete()).to.throw(/budget exhausted/)
+    })
+
+    it('preserves completion when reporting coverage', () => {
+      const result = smallSearch().exists('x', fc.constant(0))
+        .cover(10, () => true, 'attempted')
+        .then(() => false)
+        .checkCoverage()
+      expect(result).to.include({outcome: 'exhausted', reason: 'no-witness'})
+      expect(result.statistics.coverageResults).to.have.length(1)
+    })
+
+    it('returns a prototype-named binding as an own property', () => {
+      const result = smallSearch().forall('__proto__', fc.constant(42))
+        .then(values => values.__proto__ !== 42)
+        .check()
+      expect(result.outcome).to.equal('counterexample')
+      expect(Object.hasOwn(result.example, '__proto__')).to.equal(true)
+      expect(result.example.__proto__).to.equal(42)
+      expect(Object.getPrototypeOf(result.example)).to.equal(Object.prototype)
+    })
+  })
+
   describe('assertSatisfiable', () => {
     it('should not throw when result is satisfiable', () => {
       fc.scenario()

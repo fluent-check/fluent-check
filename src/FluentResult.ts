@@ -1,13 +1,40 @@
 import equal from 'fast-deep-equal'
 import type {FluentStatistics} from './statistics.js'
 
+export type FluentOutcome = 'sampled-pass' | 'witness' | 'counterexample' | 'exhausted'
+export type FluentResultReason = 'counterexample' | 'budget-exhausted' | 'no-witness' | 'no-valid-tests'
+
+export function describeExhaustion(result: Pick<FluentResult, 'reason' | 'statistics' | 'skipped'>): string {
+  const context = ` (${result.statistics.testsRun} tests, ${result.skipped} skipped)`
+  switch (result.reason) {
+    case 'no-witness': return `Search exhausted without finding a witness${context}`
+    case 'no-valid-tests': return `Search exhausted without evaluating a valid test case${context}`
+    default: return `Search budget exhausted${context}`
+  }
+}
+
 export class FluentResult<Rec extends {} = {}> {
   constructor(
     public readonly satisfiable = false,
     public example: Rec = {} as Rec,
     public readonly statistics: FluentStatistics,
     public readonly seed?: number,
-    public skipped = 0) { }
+    public skipped = 0,
+    public readonly outcome: FluentOutcome = satisfiable ? 'sampled-pass' : 'counterexample',
+    public readonly reason?: FluentResultReason) { }
+
+  get completion(): 'complete' | 'exhausted' {
+    return this.outcome === 'exhausted' ? 'exhausted' : 'complete'
+  }
+
+  /** Assert that the check produced an outcome within its search limits. */
+  assertComplete(message?: string): void {
+    if (this.outcome === 'exhausted') {
+      const prefix = message !== undefined && message !== '' ? `${message}: ` : ''
+      const seedStr = this.seed !== undefined ? ` (seed: ${this.seed})` : ''
+      throw new Error(`${prefix}${describeExhaustion(this)}${seedStr}`)
+    }
+  }
 
   addExample<A>(name: string, value: A) {
     (this.example as Record<string, A>)[name] = value
@@ -38,6 +65,7 @@ export class FluentResult<Rec extends {} = {}> {
    */
   assertSatisfiable(message?: string): void {
     if (!this.satisfiable) {
+      this.assertComplete(message)
       const prefix = message !== undefined && message !== '' ? `${message}: ` : ''
       const exampleStr = JSON.stringify(this.example)
       const seedStr = this.seed !== undefined ? ` (seed: ${this.seed})` : ''
@@ -46,8 +74,8 @@ export class FluentResult<Rec extends {} = {}> {
   }
 
   /**
-   * Assert that the property test did NOT find a satisfying example.
-   * Throws an error with a descriptive message if the result is satisfiable.
+   * Assert that the property test found a counterexample.
+   * Throws if the property passed or the search was inconclusive.
    *
    * @param message - Optional custom message prefix for the error
    * @throws Error if the result is satisfiable
@@ -62,6 +90,7 @@ export class FluentResult<Rec extends {} = {}> {
    * ```
    */
   assertNotSatisfiable(message?: string): void {
+    this.assertComplete(message)
     if (this.satisfiable) {
       const prefix = message !== undefined && message !== '' ? `${message}: ` : ''
       const exampleStr = JSON.stringify(this.example)
@@ -151,6 +180,7 @@ export class FluentResult<Rec extends {} = {}> {
     preconditionError: string,
     mismatchErrorPrefix: string
   ): void {
+    this.assertComplete(message)
     if (this.satisfiable !== requireSatisfiable) {
       const prefix = message !== undefined && message !== '' ? `${message}: ` : ''
       const seedStr = this.seed !== undefined ? ` (seed: ${this.seed})` : ''

@@ -39,6 +39,10 @@ The system SHALL provide a `FluentResult` class containing test execution outcom
 - **WHEN** a `FluentResult` is produced
 - **THEN** it SHALL expose test execution context (tests run, skipped counts, and completion state) so callers can interpret `satisfiable` alongside coverage or exhaustion
 
+#### Scenario: All sampled cases discarded
+- **WHEN** a universal check consumes all available samples and every case is discarded
+- **THEN** the result SHALL be exhausted with reason `no-valid-tests`
+
 ### Requirement: Expect Function
 
 The system SHALL provide an `expect(result)` function for assertion integration.
@@ -64,10 +68,25 @@ The system SHALL provide a `FluentReporter` error class for test framework integ
 - **WHEN** a FluentReporter error is thrown
 - **THEN** its name SHALL be "Property not satisfiable"
 
-#### Scenario: Error message for counterexample
-- **WHEN** a FluentReporter error is thrown because a counterexample was found
+#### Scenario: Error message
+- **WHEN** a FluentReporter error is thrown for a counterexample
 - **THEN** its message SHALL include the counterexample as JSON
-- **AND** it SHALL include the seed for reproducibility when available
+- **AND** the error message SHALL include a summary of statistics when verbosity is `Verbose` or `Debug`
+- **AND** the statistics summary SHALL include tests run, time, and key metrics
+
+#### Scenario: Error message structure
+- **WHEN** a FluentReporter error is constructed
+- **THEN** the error message SHALL have this structure:
+  1. Headline: "Property not satisfiable"
+  2. Counterexample (JSON formatted), or the reason and test counts for an exhausted search
+  3. Seed for reproduction
+  4. Statistics summary (if verbose)
+  5. Shrinking info (if shrinking was performed)
+
+#### Scenario: Seed in error message
+- **WHEN** a FluentReporter error is thrown
+- **THEN** the seed SHALL be included when available
+- **AND** the format SHALL show how to reproduce: `Seed: 12345 (use .check({seed: 12345}) to reproduce)`
 
 #### Scenario: Error message for budget exhaustion
 - **WHEN** a FluentReporter error is thrown because the budget was exhausted without finding a witness

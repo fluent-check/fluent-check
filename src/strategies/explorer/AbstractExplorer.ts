@@ -12,6 +12,7 @@ import type {
 import {createExecutableScenario} from '../../ExecutableScenario.js'
 import type {ExecutableScenario, ExecutableQuantifier} from '../../ExecutableScenario.js'
 import {PreconditionFailure} from '../../check/preconditions.js'
+import {unwrapBoundTestCase} from '../../check/unwrapBoundTestCase.js'
 import type {Sampler} from '../Sampler.js'
 import type {BoundTestCase} from '../types.js'
 import type {StatisticsContext} from '../../statistics.js'
@@ -192,7 +193,7 @@ export abstract class AbstractExplorer<Rec extends {}> implements Explorer<Rec> 
         case 'fail':
           return ctx.results.failed(outcome.counterexample)
         case 'inconclusive':
-          return ctx.state.budgetExceeded || ctx.hasExistential || outcome.budgetExceeded
+          return ctx.state.budgetExceeded || ctx.hasExistential || ctx.state.testsRun === ctx.state.skipped
             ? ctx.results.exhausted()
             : ctx.results.passed()
       }
@@ -365,7 +366,7 @@ export abstract class AbstractExplorer<Rec extends {}> implements Explorer<Rec> 
     testCase: BoundTestCase<Rec>,
     nodes: readonly ScenarioNode<Rec>[]
   ): boolean {
-    const values: Record<string, unknown> = {...this.unwrapTestCase(testCase)}
+    const values: Record<string, unknown> = this.unwrapTestCase(testCase)
     const record = values as Rec
 
     for (const node of nodes) {
@@ -402,9 +403,7 @@ export abstract class AbstractExplorer<Rec extends {}> implements Explorer<Rec> 
   }
 
   protected unwrapTestCase(testCase: BoundTestCase<Rec>): Rec {
-    const entries: Array<[string, FluentPick<unknown>]> = Object.entries(testCase)
-    const values = entries.map(([key, pick]) => [key, pick.value] as const)
-    return Object.fromEntries(values) as Rec
+    return unwrapBoundTestCase(testCase)
   }
 
   protected generateSamples(
