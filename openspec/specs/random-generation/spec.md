@@ -12,8 +12,8 @@ The system SHALL provide a `FluentRandomGenerator` class for managing random num
 
 #### Scenario: Default generator
 - **WHEN** a new FluentRandomGenerator is created without arguments
-- **THEN** it uses `Math.random` as the underlying generator
-- **AND** a random seed is generated
+- **THEN** it uses a deterministic seeded generator with a 128-bit state and 32-bit outputs
+- **AND** a random seed is generated using `Math.random`
 
 #### Scenario: Custom generator
 - **WHEN** a custom generator builder is provided

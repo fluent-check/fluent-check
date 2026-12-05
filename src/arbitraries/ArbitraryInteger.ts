@@ -4,6 +4,25 @@ import {Arbitrary, NoArbitrary} from './internal.js'
 import {exactSize} from './util.js'
 import * as fc from './index.js'
 
+const UINT32_SIZE = 0x100000000
+const WIDE_PICK_ATTEMPTS = 64
+
+function pickWideInteger(min: number, max: number, distance: number, generator: () => number) {
+  // Large crossing ranges need a signed candidate to keep every low bit representable.
+  const signed = distance >= 2 ** 53
+  const shift = signed ? 10 : Math.clz32(Math.floor(distance / UINT32_SIZE))
+  const highOffset = signed ? 2 ** 21 : 0
+  const lower = signed ? min : 0
+  const upper = signed ? max : distance
+
+  for (let attempt = 0; attempt < WIDE_PICK_ATTEMPTS; attempt++) {
+    const high = (Math.floor(generator() * UINT32_SIZE) >>> shift) - highOffset
+    const candidate = high * UINT32_SIZE + Math.floor(generator() * UINT32_SIZE)
+    if (candidate >= lower && candidate <= upper) return signed ? candidate : min + candidate
+  }
+  return undefined
+}
+
 export class ArbitraryInteger extends Arbitrary<number> {
   constructor(public min = Number.MIN_SAFE_INTEGER, public max = Number.MAX_SAFE_INTEGER) {
     super()
@@ -14,8 +33,12 @@ export class ArbitraryInteger extends Arbitrary<number> {
   }
 
   override pick(generator: () => number) {
-    const value = Math.floor(generator() * (this.max - this.min + 1)) + this.min
-    return {value, original: value}
+    const {min, max} = this
+    const distance = max - min
+    const value = distance >= UINT32_SIZE && Number.isSafeInteger(min) && Number.isSafeInteger(max)
+      ? pickWideInteger(min, max, distance, generator)
+      : Math.floor(generator() * (distance + 1)) + min
+    return value === undefined ? undefined : {value, original: value}
   }
 
   override enumerate(): Iterable<FluentPick<number>> | undefined {

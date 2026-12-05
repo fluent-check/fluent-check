@@ -26,6 +26,12 @@ The system SHALL provide an `integer(min?, max?)` function that creates an arbit
 - **WHEN** `fc.integer()` is called without arguments
 - **THEN** the range defaults to [MIN_SAFE_INTEGER, MAX_SAFE_INTEGER]
 
+#### Scenario: Sample a wide safe-integer range
+- **WHEN** a requested safe-integer range has more than `2^32` possible values
+- **THEN** the picker SHALL use two random draws per candidate to reach each requested value with a source that supplies all word pairs
+- **AND** it SHALL reject candidates outside the range without losing precision at either endpoint
+- **AND** it SHALL report an unavailable pick after 64 rejected candidates
+
 #### Scenario: Empty range
 - **WHEN** `fc.integer(10, 5)` is called (min > max)
 - **THEN** NoArbitrary SHALL be returned

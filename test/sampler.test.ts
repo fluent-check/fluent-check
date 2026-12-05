@@ -185,7 +185,7 @@ describe('Sampler', () => {
       const max = 2 ** 32
       const arbitrary = fc.integer(0, max)
       const random = () => {
-        const draws = [0, 1.5 / (max + 1), (max + 0.5) / (max + 1)]
+        const draws = [0, 0, 0, 1 / max, 0.5, 0]
         return () => draws.shift() ?? 0
       }
       const sampler = new DedupingSampler(new RandomSampler({generator: random()}))

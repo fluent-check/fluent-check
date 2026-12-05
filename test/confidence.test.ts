@@ -327,12 +327,10 @@ describe('Confidence-Based Termination', () => {
           .withShrinking())
         .forall('x', fc.integer(0, 1000))
         .then(({x}) => x < 50) // Will fail for x >= 50
-        .check()
+        .check({seed: 1})
 
       expect(result.satisfiable).to.be.false
-      expect(result.example.x).to.exist
-      // Should shrink to minimal counterexample (50)
-      expect(result.example.x).to.be.lessThanOrEqual(51) // Allow for small variation
+      expect(result.example.x).to.equal(50)
     })
   })
 
@@ -344,12 +342,10 @@ describe('Confidence-Based Termination', () => {
           .withSampleSize(500))
         .forall('x', fc.integer(0, 1000))
         .then(({x}) => x < 50) // Will fail for x >= 50
-        .checkWithConfidence(0.90)
+        .checkWithConfidence(0.90, {seed: 1})
 
       expect(result.satisfiable).to.be.false
-      expect(result.example.x).to.exist
-      // Should shrink even though we used checkWithConfidence
-      expect(result.example.x).to.be.lessThanOrEqual(51)
+      expect(result.example.x).to.equal(50)
     })
 
     it('draws with replacement independently of corner bias for confidence checks', () => {
@@ -410,7 +406,8 @@ describe('Confidence-Based Termination', () => {
           .withRandomGenerator(() => () => { draws++; return 0.2 }))
         .forall('x', fc.integer()).forall('ignored', fc.integer()).then(() => true).check()
       expect(result.statistics.testsRun).to.equal(29)
-      expect(draws).to.equal(58)
+      // Two wide integers at two draws each per evaluation.
+      expect(draws).to.equal(116)
       expect(result.statistics.confidence).to.be.at.least(0.95)
       expect(1 - 0.9 ** 28).to.be.lessThan(0.95)
     })

@@ -1,5 +1,5 @@
 import {FluentRandomGenerator} from '../arbitraries/index.js'
-import {mulberry32} from '../arbitraries/util.js'
+import {xoshiro128StarStar} from '../arbitraries/util.js'
 import {FluentStrategy, type FluentConfig} from './FluentStrategy.js'
 import type {StrategyBindings} from './FluentStrategyTypes.js'
 import {RandomSampler, BiasedSampler, CachedSampler, DedupingSampler, type Sampler} from './Sampler.js'
@@ -45,7 +45,7 @@ export class FluentStrategyFactory<Rec extends StrategyBindings = StrategyBindin
   /**
    * RNG configuration for deterministic generation
    */
-  private _rngBuilder: (seed: number) => () => number = mulberry32
+  private _rngBuilder: (seed: number) => () => number = xoshiro128StarStar
   private rngSeed = 0xCAFEBABE
 
   /**

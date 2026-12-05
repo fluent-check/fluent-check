@@ -92,6 +92,10 @@ describe('Builders', () => {
 })
 ```
 
+## Wide integer ranges
+
+`integer()` samples from `Number.MIN_SAFE_INTEGER` through `Number.MAX_SAFE_INTEGER`. When the requested range has more than `2^32` values, each candidate uses two random draws so low bits can vary throughout the range. A custom random function should return values in `[0, 1)`. A source with limited variation can miss values or produce an unavailable pick after 64 rejected candidates. [Replay contract](customizable-strategies.md#deterministic-runs)
+
 ## Composing Arbitraries
 
 FluentCheck's arbitraries can be combined in various ways:

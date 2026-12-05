@@ -83,25 +83,25 @@ const strategy = fc.strategies.thorough.withDetailedStatistics().withSampleSize(
 
 ## Deterministic Runs
 
-Provide your own PRNG for repeatable sequences:
+The default generator uses xoshiro128**. Supply a custom PRNG when you need to control the sequence:
 
 ```typescript
 const lcg = (seed: number) => {
   let state = seed
   return () => {
-    state = (state * 1103515245 + 12345) & 0x7fffffff
-    return state / 0x7fffffff
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+    return state / 0x100000000
   }
 }
 
 fc.scenario()
   .withGenerator(lcg, 1234) // overrides the RNG used by the strategy
-  .forall('x', fc.integer())
+  .forall('x', fc.integer(0, 100))
   .then(({x}) => x + 0 === x)
   .check()
 ```
 
-`FluentResult.seed` records the seed. Pass it to `check({seed})` with the same strategy and stable generator callbacks to replay a check. The override applies to that invocation. Filter estimates start fresh on each check even when the same generator instance is reused. Streaming can change the random generator state at the start of shrinking. Replay a seed on the library revision that recorded it when you need the same historical counterexample.
+`FluentResult.seed` records the seed. Pass it to `check({seed})` with the same strategy and stable generator callbacks to replay a check. The override applies to that invocation. Filter estimates start fresh on each check even when the same arbitrary instance is reused. Changes to the generator or the sampling schedule can change which inputs a seed produces. Use the library revision that recorded a seed to replay a historical counterexample. [Reference generator](https://prng.di.unimi.it/xoshiro128starstar.c)
 
 Checks that contain `exists()` evaluate bindings in quantifier order. Streaming preserves each arbitrary's original picks for shrinking. `withoutReplacement()` deduplicates complete tuples, and `withBias()` prioritizes up to eight corner tuples before random sampling. Samplers that expose batch methods can still supply the input sequence. [Sampling benchmark](roadmap.md#7-stop-generating-when-an-ordinary-check-ends)
 

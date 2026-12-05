@@ -79,13 +79,13 @@ export interface EstimatedSizeArbitrary<A> extends ArbitraryBase<A> {
 type Without<T, U> = { [P in Exclude<keyof T, keyof U>]?: never }
 export type XOR<T, U> = (T | U) extends object ? (Without<T, U> & U) | (Without<U, T> & T) : T | U
 
-import {mulberry32} from './util.js'
+import {xoshiro128StarStar} from './util.js'
 
 export class FluentRandomGenerator {
   generator!: () => number
 
   constructor(
-    public readonly builder: (seed: number) => () => number = mulberry32,
+    public readonly builder: (seed: number) => () => number = xoshiro128StarStar,
     public readonly seed: number = Math.floor(Math.random() * 0x100000000)) {
 
     this.initialize()

@@ -1,6 +1,7 @@
 import * as fc from '../src/index'
 import {it, beforeEach} from 'mocha'
 import {expect} from 'chai'
+import {FluentRandomGenerator} from '../src/arbitraries/types.js'
 
 describe('Generation tests', () => {
   let prng: (seed: number) => () => number
@@ -27,6 +28,85 @@ describe('Generation tests', () => {
 
   it('Sampling two similar arbitraries with different rng produces different values', () => {
     expect(fc.integer(-10, 10).sample(10, prng(1))).to.not.eql(fc.integer(-10, 10).sample(10, prng(2)))
+  })
+
+  it('matches the reference xoshiro128** sequence and resets to its seed', () => {
+    const rng = new FluentRandomGenerator(undefined, 42)
+    const words = () => Array.from({length: 6}, () => rng.generator() * 2 ** 32)
+    const expected = [659792398, 3357786954, 1462362331, 1298412218, 1201978535, 1788221357]
+    expect(words()).to.deep.equal(expected)
+    rng.initialize()
+    expect(words()).to.deep.equal(expected)
+  })
+
+  it('retains a single custom draw at the 32-bit width boundary', () => {
+    let calls = 0
+    const pick = fc.integer(0, 2 ** 32 - 1).pick(() => { calls++; return 0.5 })
+    expect(pick).to.deep.equal({value: 2 ** 31, original: 2 ** 31})
+    expect(calls).to.equal(1)
+  })
+
+  it('can draw both endpoints and their neighbors in wide ranges', () => {
+    const {MIN_SAFE_INTEGER: smallest, MAX_SAFE_INTEGER: largest} = Number
+    const wordSize = 1n << 32n
+    const bounds = [
+      [42, 2 ** 32 + 42],
+      [smallest, 0],
+      [0, largest],
+      [smallest, 1],
+      [smallest, largest]
+    ] as const
+    for (const [min, max] of bounds) {
+      const width = BigInt(max) - BigInt(min) + 1n
+      const signed = width > 1n << 53n
+      const encodedWidth = signed ? 1n << 54n : width
+      const bits = (encodedWidth - 1n).toString(2).length
+      for (const value of [min, min + 1, max - 1, max]) {
+        const encoded = signed ? (1n << 53n) + BigInt(value) : BigInt(value) - BigInt(min)
+        const draws = [Number(encoded / wordSize) / 2 ** (bits - 32), Number(encoded % wordSize) / 2 ** 32]
+        const pick = fc.integer(min, max).pick(() => {
+          const draw = draws.shift()
+          if (draw === undefined) throw new Error('Candidate took more than two draws')
+          return draw
+        })
+        expect(pick).to.deep.equal({value, original: value})
+        expect(draws).to.be.empty
+      }
+    }
+  })
+
+  it('retries invalid wide candidates and bounds rejection with a constant custom source', () => {
+    const draws = [0.5, 1 / 2 ** 32, 0, 1 / 2 ** 32]
+    const value = fc.integer(17, 2 ** 32 + 17).pick(() => draws.shift() ?? 0)
+    expect(value).to.deep.equal({value: 18, original: 18})
+    expect(draws).to.be.empty
+
+    let calls = 0
+    expect(fc.integer().pick(() => { calls++; return 0 })).to.be.undefined
+    expect(calls).to.equal(128)
+  })
+
+  it('replays wide draws with varied low bits and can check an even-integer filter', () => {
+    const input = fc.integer()
+    const run = (seed: number) => {
+      const values: number[] = []
+      fc.scenario().config(fc.strategy().withSampleSize(1000))
+        .forall('x', input).then(({x}) => { values.push(x); return true }).check({seed}).assertSatisfiable()
+      return values
+    }
+    const values = run(42)
+    expect(values).to.have.length(1000)
+    expect(values.every(Number.isSafeInteger)).to.equal(true)
+    expect(values.some(x => x % 2 === 0)).to.equal(true)
+    expect(values.some(x => x % 2 !== 0)).to.equal(true)
+    expect(new Set(values.map(x => x & 0x3fffff)).size).to.be.greaterThan(950)
+    expect(run(42)).to.deep.equal(values)
+    expect(run(43)).not.to.deep.equal(values)
+
+    const result = fc.scenario().config(fc.strategy().withSampleSize(100))
+      .forall('x', input.filter(x => x % 2 === 0)).then(({x}) => x % 2 === 0).check({seed: 42})
+    expect(result.outcome).to.equal('sampled-pass')
+    expect(result.statistics.testsRun).to.equal(100)
   })
 
   it('Generator generates different values for two similar arbitraries without generator specification', () => {
@@ -75,7 +155,7 @@ describe('Generation tests', () => {
       return false
     })
     expect(calls).to.equal(10)
-    expect(arbitrary.pick(() => 0)).to.equal(undefined)
+    expect(arbitrary.pick(() => 0.5)).to.equal(undefined)
     expect(calls).to.equal(2058)
 
     const result = fc.scenario().config(fc.strategy().withSampleSize(1))

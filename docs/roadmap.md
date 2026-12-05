@@ -16,6 +16,8 @@ With three inputs and a budget of 1,000, the nested runner evaluated 729 combina
 
 At the same limit of 729 predicate evaluations, the nested runner saw nine distinct values per binding at seed 42. Tuple sampling saw 726, 727, and 729. Across 500 seeds, detections rose from 27 to 500 for a bug depending on `x` alone and from 145 to 247 for a bug involving all three bindings. Both runners stop evaluating at the first hit. On a passing property, the profiled median per 300 checks was 83 ms for nested exploration and 100 ms for fresh tuples. Both performed 1,530,900 evaluations across seven batches. Tests verify mixed quantifier order and replay of a shrunk tuple with mapped values.
 
+With the generator from milestone 8, the same experiment found the single-input bug in 29 nested runs and 500 tuple runs. It found the interaction bug in 146 nested runs and 239 tuple runs. The three tuple bindings saw 728, 727, and 729 values at seed 42.
+
 Reproduce the comparison with `npm run build`, then `node scripts/benchmark-tuple-sampling.mjs nested` and `node scripts/benchmark-tuple-sampling.mjs tuple`. Pass `--cpu-prof` to Node to collect the profiles. [Benchmark](../scripts/benchmark-tuple-sampling.mjs)
 
 ## 3. Validate bounded quantified search on a real workload
@@ -33,6 +35,8 @@ To reproduce, run `npm run build` and `node --cpu-prof scripts/benchmark-exhaust
 Coverage now uses fixed-budget independent draws from the product of the arbitraries' distributions. Each target is met, missed, or inconclusive. The regression with zero hits in 20 trials yields an exact interval of `[0%, 16.84%]` and an inconclusive 10% target. A test sums the binomial probabilities of each decision at the boundary to verify that each tail stays within its 2.5% error allowance. [Coverage and confidence contract](statistical-confidence.md) · [Exact binomial intervals](https://www.itl.nist.gov/div898/software/dataplot/refman2/auxillar/exacbici.htm)
 
 Confidence checks stop at the first counterexample, at a scheduled crossing of the one-sided test, or at their budget. The first-failure stopping rule has a fixed error bound under independent, stable draws. In the documented unused-input probe, false 95% confidence claims fell from 65 of 100 with nested sampling to zero. At a true pass rate of 95%, 103 of 2,000 seeded runs crossed the 95% test at the first allowed crossing, 59 successes. The null probability for that run of successes is `0.95^59`, about 4.85%.
+
+With the generator from milestone 8, the boundary test crossed in 92 of 2,000 runs, all after 59 successes. The unused-input probe still made zero false claims in 100 runs.
 
 On a passing two-binding property with a 20,000-draw cap, both versions evaluated 3,000 cases per check. Streaming draws and precomputing the stopping threshold reduced the profiled median from 662 ms to 91 ms per 100 checks on Node 26. Run `npm run build` and `node --cpu-prof scripts/benchmark-statistical-checks.mjs` to repeat the current measurements. [Calibration and profile harness](../scripts/benchmark-statistical-checks.mjs)
 
@@ -66,6 +70,12 @@ Across seven profiled batches of 80 checks with a 5,000-input budget, early fail
 
 ## 8. Cover the full support of wide integer ranges
 
-The default generator passes 32 random bits to `integer()`, whose default range needs 54 bits. In a seeded 1,000-draw probe every value had residue 1 modulo `2^22`. Filtering those draws for even integers yielded no test cases. Give wide safe-integer ranges enough entropy to reach their values. Verify boundary cases, parity, residue coverage, seeded replay, and the cost of small and wide draws.
+At `81fcb74`, the default seeded generator passed one 32-bit result to `integer()`. Its full safe-integer range needs 54 bits. In a 5,000-draw probe every value had residue 1 modulo `2^22`, and filtering for even integers produced zero valid cases. The default now uses xoshiro128**. Wide picks assemble a candidate from two words and reject values outside the range. Small ranges still take one draw. Tests use exact integer arithmetic to check both endpoints and their neighbors across the 32-, 53-, and 54-bit boundaries. The default sequence for a given seed changes with this version. [Reference generator](https://prng.di.unimi.it/xoshiro128starstar.c) · [Replay contract](customizable-strategies.md#deterministic-runs)
 
-Full Monte Carlo Tree Search remains a research item. The bounded first-fit pilot establishes a role for exact quantified testing on small domains. A more complex search should show a repeatable benefit over the existing search before it changes the default.
+The updated signed range produced 4,995 distinct low-22-bit residues in 5,000 draws. The even filter completed its full budget of 5,000 checks. Across seven profiled batches of 100 checks, each unfiltered workload completed 3.5 million evaluations. On Node 26 the median batch time changed from 133.7 to 141.0 ms for a small range, 129.3 to 149.6 ms for wide non-negative integers, and 133.5 to 144.3 ms for the full signed range. The wide cases spend more time drawing values in exchange for covering the intended domain. Run `npm run build` and `node --cpu-prof scripts/benchmark-wide-integers.mjs` to reproduce the measurement. [Benchmark](../scripts/benchmark-wide-integers.mjs)
+
+## Next milestone
+
+1. **Release the verified package.** Confirm the default branch and release tag point to the maintained code. Validate the exact release tarball on Node 24 and 26, then install the published version in a clean project and run a quantified example. [Release workflow](actions.md#release-process)
+2. **Test quantified search on a second workload.** Use a small finite protocol or scheduler with an independent oracle. Include passing and failing cases, reorder the domains, and compare exact search with a plain reference loop and fast-check plus manual search at equal evaluation budgets. Record whether each result includes a replayable witness or counterexample, and count setup, discovery, and shrink work. This tests whether the allocator result generalizes to a different workload.
+3. **Measure shrink prioritization before expanding it.** Start with a single bounded integer and reserve part of the same budget for ordinary candidates. Use exhaustive minima and adversarial filters to measure improvement and check accepted steps. Keep multi-path Monte Carlo Tree Search experimental until this simpler prioritization produces a repeatable gain. [Experiment design](research/shrink-candidate-prioritization.md#a-viable-search-design)

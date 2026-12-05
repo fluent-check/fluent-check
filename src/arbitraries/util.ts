@@ -1,21 +1,47 @@
 import type {ArbitrarySize, ExactSize, EstimatedSize} from './types.js'
 
+const UINT32_SIZE = 0x100000000
+
+function mulberry32Word(seed: number): () => number {
+  return function () {
+    seed = (seed + 0x6D2B79F5) | 0
+    let t = seed
+    t = Math.imul(t ^ t >>> 15, t | 1)
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61)
+    return (t ^ t >>> 14) >>> 0
+  }
+}
+
+/** xoshiro128** 1.1 by David Blackman and Sebastiano Vigna.
+ * @see https://prng.di.unimi.it/xoshiro128starstar.c
+ */
+export function xoshiro128StarStar(seed: number): () => number {
+  const seedWord = mulberry32Word(seed)
+  let a = seedWord()
+  let b = seedWord()
+  let c = seedWord()
+  let d = seedWord()
+  if ((a | b | c | d) === 0) a = 1
+
+  return () => {
+    const product = Math.imul(b, 5)
+    const result = Math.imul((product << 7) | (product >>> 25), 9)
+    const shifted = b << 9
+
+    c ^= a
+    d ^= b
+    b ^= c
+    a ^= d
+    c ^= shifted
+    d = (d << 11) | (d >>> 21)
+
+    return (result >>> 0) / UINT32_SIZE
+  }
+}
+
 // ============================================================================
 // Value Identity Utilities
 // ============================================================================
-
-/**
- * Mulberry32 PRNG for deterministic random number generation.
- * Simple, fast, and produces good distribution.
- */
-export function mulberry32(seed: number): () => number {
-  return function () {
-    let t = seed += 0x6D2B79F5
-    t = Math.imul(t ^ t >>> 15, t | 1)
-    t ^= t + Math.imul(t ^ t >>> 7, t | 61)
-    return ((t ^ t >>> 14) >>> 0) / 4294967296
-  }
-}
 
 /**
  * FNV-1a hash mixing function. Combines an existing hash with a new value.
