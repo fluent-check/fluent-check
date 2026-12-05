@@ -1,5 +1,6 @@
 import * as fc from '../src/index'
 import {it, describe} from 'mocha'
+import {expect} from 'chai'
 import {testCommutative, testAssociative, testIdentity, smallInt, assertNotSatisfiableWithCounterExample} from './test-utils.js'
 
 describe('Algebraic structures', () => {
@@ -210,13 +211,16 @@ describe('Algebraic structures', () => {
     })
 
     it('addition does not distribute over multiplication', () => {
-      const result = fc.scenario()
+      const distributes = ({a, b, c}: {a: number; b: number; c: number}) => a + b * c === (a + b) * (a + c)
+      const scenario = fc.scenario()
         .forall('a', fc.integer(-10, 10))
         .forall('b', fc.integer(-10, 10))
         .forall('c', fc.integer(-10, 10))
-        .then(({a, b, c}) => a + (b * c) === (a + b) * (a + c))
-        .check()
-      assertNotSatisfiableWithCounterExample(result, {a: -1, b: 0, c: 0})
+        .then(distributes)
+      const result = scenario.check()
+      result.assertNotSatisfiable()
+      expect(distributes(result.example)).to.equal(false)
+      expect(scenario.check({seed: result.seed}).example).to.deep.equal(result.example)
     })
   })
 })

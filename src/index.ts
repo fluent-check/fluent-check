@@ -32,6 +32,7 @@ export {
 } from './Scenario.js'
 export {
   NestedLoopExplorer,
+  TupleSamplingExplorer,
   createNestedLoopExplorer,
   type Explorer,
   type ExplorationBudget,

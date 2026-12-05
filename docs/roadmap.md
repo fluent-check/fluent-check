@@ -14,9 +14,11 @@ Filtered shrinking now keeps the underlying candidate space open and uses the un
 
 ## 2. Improve sampling for ordinary universal checks
 
-With three inputs and a budget of 1,000, the current nested runner evaluated 729 combinations using just nine distinct values for the first input. Draw fresh complete tuples for `forall()`-only checks and preserve nested evaluation for mixed quantifiers. Use the tuple-sampling proposal as the starting point. [Current sample allocation](../src/strategies/explorer/AbstractExplorer.ts) · [Tuple-sampling proposal](../openspec/changes/add-tuple-sampling-explorer/proposal.md)
+With three inputs and a budget of 1,000, the nested runner evaluated 729 combinations using just nine distinct values for the first input. The default now draws fresh complete tuples for checks with multiple universal bindings. Mixed quantifiers still use nested evaluation, and `withNestedExploration()` makes the previous sampling schedule available for replay. [Sample allocation](../src/strategies/explorer/AbstractExplorer.ts) · [Tuple-sampling implementation](../src/strategies/explorer/TupleSamplingExplorer.ts)
 
-Compare the two runners on seeded tests with known failures at matched predicate-evaluation budgets. Include bugs that depend on one input and bugs that depend on a combination. Record distinct inputs, evaluations, and detection rates. Check seeded replay and shrinking before switching the default.
+At the same limit of 729 predicate evaluations, the nested runner saw nine distinct values per binding at seed 42. Tuple sampling saw 726, 727, and 729. Across 500 seeds, detections rose from 27 to 500 for a bug depending on `x` alone and from 145 to 247 for a bug involving all three bindings. Both runners stop evaluating at the first hit. On a passing property, the profiled median per 300 checks was 83 ms for nested exploration and 100 ms for fresh tuples. Both performed 1,530,900 evaluations across seven batches. Tests verify mixed quantifier order and replay of a shrunk tuple with mapped values.
+
+Reproduce the comparison with `npm run build`, then `node scripts/benchmark-tuple-sampling.mjs nested` and `node scripts/benchmark-tuple-sampling.mjs tuple`. Pass `--cpu-prof` to Node to collect the profiles. [Benchmark](../scripts/benchmark-tuple-sampling.mjs)
 
 ## 3. Validate bounded quantified search on a real workload
 

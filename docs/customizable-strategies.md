@@ -7,6 +7,8 @@ Strategies control how scenarios explore inputs, shrink failures, and collect st
 `FluentStrategyFactory` (returned by `fc.strategy()` or the presets under `fc.strategies`) exposes:
 
 - `withSampleSize(n)` – number of test cases (default 1000)
+- `withTupleExploration()` – draw fresh tuples for multi-binding universal checks (default)
+- `withNestedExploration()` – use the original Cartesian product of per-binding samples
 - `withoutReplacement()` – dedupe generated values
 - `withBias()` – prioritize corner cases
 - `usingCache()` – reuse generated samples for efficiency
@@ -80,7 +82,9 @@ fc.scenario()
   .check()
 ```
 
-The used seed is always included on `FluentResult` for easy reproduction.
+`FluentResult.seed` records the seed. Pass it to `check({seed})` with the same strategy and generator setup to replay a check. For seeds recorded before the switch to tuple sampling, use `withNestedExploration()` to recover the previous multi-binding sampling schedule.
+
+Checks that contain `exists()` still evaluate bindings in quantifier order. Tuple sampling uses each arbitrary's original picks for shrinking. `withoutReplacement()` deduplicates complete tuples, and `withBias()` prioritizes up to eight corner tuples before random sampling. [Sampling benchmark](roadmap.md#2-improve-sampling-for-ordinary-universal-checks)
 
 ## Reporting Controls
 

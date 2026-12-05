@@ -35,6 +35,7 @@ export {ExplorationResultBuilder} from './builders/ExplorationResultBuilder.js'
 // Re-export explorers
 export {AbstractExplorer, type Explorer} from './AbstractExplorer.js'
 export {NestedLoopExplorer, createNestedLoopExplorer} from './NestedLoopExplorer.js'
+export {TupleSamplingExplorer} from './TupleSamplingExplorer.js'
 
 // Re-export BoundTestCase from parent types for convenience
 export type {BoundTestCase} from '../types.js'

@@ -2,6 +2,7 @@ import type {FluentPick} from '../../arbitraries/index.js'
 import type {QuantifierNode} from '../../Scenario.js'
 import type {BoundTestCase} from '../types.js'
 import {AbstractExplorer, type Explorer} from './AbstractExplorer.js'
+import {recordArbitrarySample} from './recordArbitrarySample.js'
 import type {
   TraversalOutcome,
   TraverseNext,
@@ -109,8 +110,6 @@ class NestedLoopSemantics<Rec extends {}> implements QuantifierSemantics<Rec> {
       return
     }
 
-    const collector = frame.ctx.statisticsContext.getCollector(frame.quantifier.name)
-
     // Get arbitrary from scenario nodes (for corner cases).
     // Note: ExecutableQuantifier doesn't contain the original Arbitrary, so we must
     // look it up from the nodes array. The quantifier should always exist in nodes
@@ -120,29 +119,7 @@ class NestedLoopSemantics<Rec extends {}> implements QuantifierSemantics<Rec> {
         (n.type === 'forall' || n.type === 'exists') && n.name === frame.quantifier.name
     )
 
-    if (quantifierNode !== undefined) {
-      collector.recordSample(sample.value, quantifierNode.arbitrary)
-    } else {
-      // Fallback: record sample without corner case checking.
-      // This should be rare - only if quantifier node is missing from nodes array.
-      collector.recordSample(sample.value, {
-        cornerCases: () => [],
-        hashCode: () => (a: unknown) => typeof a === 'number' ? a | 0 : 0,
-        equals: () => (a: unknown, b: unknown) => a === b
-      })
-    }
-
-    // Track numeric values for distribution
-    if (typeof sample.value === 'number' && Number.isFinite(sample.value)) {
-      collector.recordNumericValue(sample.value)
-    }
-
-    // Track array/string lengths separately
-    if (Array.isArray(sample.value)) {
-      collector.recordArrayLength(sample.value.length)
-    } else if (typeof sample.value === 'string') {
-      collector.recordStringLength(sample.value.length)
-    }
+    recordArbitrarySample(frame.ctx.statisticsContext, frame.quantifier.name, sample.value, quantifierNode?.arbitrary)
   }
 }
 

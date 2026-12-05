@@ -212,13 +212,69 @@ describe('Explorer', () => {
     })
   })
 
+  describe('TupleSamplingExplorer', () => {
+    it('uses the full budget for fresh tuples even with five bindings', () => {
+      const seen = new Set<number>()
+      const input = fc.integer(0, 1_000_000)
+      const result = fc.scenario()
+        .config(fc.strategies.default.withSampleSize(73))
+        .forall('a', input).forall('b', input).forall('c', input).forall('d', input).forall('e', input)
+        .then(({a}) => { seen.add(a); return true })
+        .check({seed: 123})
+
+      expect(result.statistics.testsRun).to.equal(73)
+      expect(seen.size).to.equal(73)
+    })
+
+    it('shrinks mapped tuple bindings and replays the counterexample by seed', () => {
+      const scenario = fc.scenario()
+        .config(fc.strategy().withSampleSize(1).withShrinking(1).withRandomGenerator(() => {
+          const draws = [0.8, 0.1, 13.5 / 40]
+          return () => draws.shift() ?? 0
+        }))
+        .forall('x', fc.integer(0, 100).map(x => x + 100).map(x => x * 2))
+        .forall('y', fc.constant('fixed'))
+        .then(({x, y}) => x < 226 && y === 'fixed')
+      const result = scenario.check({seed: 456})
+
+      expect(result.example).to.deep.equal({x: 226, y: 'fixed'})
+      expect(result.outcome).to.equal('counterexample')
+      expect(scenario.check({seed: result.seed}).example).to.deep.equal(result.example)
+    })
+
+    it('applies bindings and preconditions to each tuple', () => {
+      const scenario = fc.scenario()
+        .config(fc.strategy().withSampleSize(4).withTupleExploration())
+        .forall('__proto__', fc.constant(8))
+        .forall('x', fc.constant(5))
+        .given('sum', ({__proto__, x}) => __proto__ + x)
+
+      scenario.then(({sum}) => sum === 13).check().assertSatisfiable()
+      const skipped = scenario.then(() => { fc.pre(false); return true }).check()
+      expect(skipped.outcome).to.equal('exhausted')
+      expect(skipped.statistics.testsDiscarded).to.equal(4)
+    })
+
+    it('preserves quantifier order for mixed scenarios', () => {
+      const config = fc.strategies.default.withSampleSize(4).withTupleExploration()
+      const everyXHasAY = fc.scenario().config(config).forall('x', fc.boolean()).exists('y', fc.boolean())
+        .then(({x, y}) => x === y).check({seed: 42})
+      const oneYForEveryX = fc.scenario().config(config).exists('y', fc.boolean()).forall('x', fc.boolean())
+        .then(({x, y}) => x === y).check({seed: 42})
+
+      expect(everyXHasAY.outcome).to.equal('sampled-pass')
+      expect(oneYForEveryX.outcome).to.equal('exhausted')
+    })
+  })
+
   describe('FluentStrategyFactory explorer configuration', () => {
-    it('should build NestedLoopExplorer by default', () => {
-      expect(fc.strategy().buildExplorer()).to.be.instanceOf(fc.NestedLoopExplorer)
+    it('should build TupleSamplingExplorer by default', () => {
+      expect(fc.strategy().buildExplorer()).to.be.instanceOf(fc.TupleSamplingExplorer)
     })
 
     it('should build explorer with withNestedExploration()', () => {
-      expect(fc.strategy().withNestedExploration().buildExplorer()).to.be.instanceOf(fc.NestedLoopExplorer)
+      const explorer = fc.strategy().withNestedExploration().buildExplorer()
+      expect(explorer.constructor).to.equal(fc.NestedLoopExplorer)
     })
 
     it('should build standalone sampler', () => {

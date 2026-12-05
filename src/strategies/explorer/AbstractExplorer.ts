@@ -64,35 +64,43 @@ export abstract class AbstractExplorer<Rec extends {}> implements Explorer<Rec> 
     progressCallback?: ProgressCallback
   ): ExplorationResult<Rec> {
     const executableScenario = this.toExecutableScenario(scenario)
-    const quantifiers = executableScenario.quantifiers
-    const samples = this.generateSamples(quantifiers, sampler, budget.maxTests)
+    const samples = this.generateSamples(executableScenario.quantifiers, sampler, budget.maxTests)
+    const ctx = this.createTraversalContext(
+      executableScenario, property, budget, samples, statisticsContext, detailedStatisticsEnabled, progressCallback
+    )
 
+    const outcome = this.traverse(0, {} as BoundTestCase<Rec>, ctx)
+    return this.toExplorationResult(outcome, ctx)
+  }
+
+  protected createTraversalContext(
+    executableScenario: ExecutableScenario<Rec>,
+    property: (testCase: Rec) => boolean,
+    budget: ExplorationBudget,
+    samples: TraversalContext<Rec>['samples'],
+    statisticsContext: StatisticsContext | undefined,
+    detailedStatisticsEnabled: boolean,
+    progressCallback: ProgressCallback | undefined
+  ): TraversalContext<Rec> {
     const state = createExplorationState()
-
     const evaluator = this.createEvaluator(
       executableScenario.nodes, property, statisticsContext, progressCallback, state, budget
     )
 
-    const outcomes = new TraversalOutcomeBuilder<Rec>()
-    const results = new ExplorationResultBuilder<Rec>(state)
-
-    const ctx: TraversalContext<Rec> = {
-      quantifiers,
+    return {
+      quantifiers: executableScenario.quantifiers,
       samples,
       evaluator,
       budget,
       state,
       hasExistential: executableScenario.hasExistential,
-      outcomes,
-      results,
+      outcomes: new TraversalOutcomeBuilder<Rec>(),
+      results: new ExplorationResultBuilder<Rec>(state),
       ...(statisticsContext !== undefined && {statisticsContext}),
       executableScenario,
       detailedStatisticsEnabled,
       ...(progressCallback !== undefined && {progressCallback})
     }
-
-    const outcome = this.traverse(0, {} as BoundTestCase<Rec>, ctx)
-    return this.toExplorationResult(outcome, ctx)
   }
 
   protected traverse(

@@ -6,6 +6,7 @@ import {RandomSampler, BiasedSampler, CachedSampler, DedupingSampler, type Sampl
 import {SequentialExecutionStrategy, type ExecutionStrategy} from './ExecutionStrategy.js'
 import {StandardShrinkStrategy, NoShrinkStrategy, type ShrinkStrategy} from './ShrinkStrategy.js'
 import {NestedLoopExplorer, type Explorer} from './Explorer.js'
+import {TupleSamplingExplorer} from './explorer/TupleSamplingExplorer.js'
 import {PerArbitraryShrinker, NoOpShrinker, type Shrinker, type ShrinkBudget} from './Shrinker.js'
 import {Verbosity} from '../statistics.js'
 import type {ShrinkingStrategy} from './types.js'
@@ -54,10 +55,10 @@ export class FluentStrategyFactory<Rec extends StrategyBindings = StrategyBindin
 
   /**
    * Explorer factory function for creating explorers.
-   * Defaults to NestedLoopExplorer.
+   * Defaults to tuple sampling with nested evaluation for existential quantifiers.
    */
   private explorerFactory: <R extends StrategyBindings>() => Explorer<R> =
-    <R extends StrategyBindings>() => new NestedLoopExplorer<R>()
+    <R extends StrategyBindings>() => new TupleSamplingExplorer<R>()
 
   /**
    * Shrinker factory function for creating shrinkers.
@@ -416,14 +417,19 @@ export class FluentStrategyFactory<Rec extends StrategyBindings = StrategyBindin
   }
 
   /**
-   * Configures the factory to use nested loop exploration (default).
+   * Configures the factory to use nested loop exploration for every scenario.
    *
    * This is the traditional property testing approach that iterates through
-   * all combinations using nested loops. It's the default explorer, so calling
-   * this method is optional unless you want to reset after using a different explorer.
+   * all combinations of the per-binding samples using nested loops.
    */
   withNestedExploration() {
     this.explorerFactory = <R extends StrategyBindings>() => new NestedLoopExplorer<R>()
+    return this
+  }
+
+  /** Draws fresh tuples for multiple universal bindings and preserves nested existential evaluation. */
+  withTupleExploration() {
+    this.explorerFactory = <R extends StrategyBindings>() => new TupleSamplingExplorer<R>()
     return this
   }
 

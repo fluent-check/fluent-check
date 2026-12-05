@@ -21,5 +21,6 @@ export type {
 export {
   AbstractExplorer,
   NestedLoopExplorer,
+  TupleSamplingExplorer,
   createNestedLoopExplorer
 } from './explorer/index.js'

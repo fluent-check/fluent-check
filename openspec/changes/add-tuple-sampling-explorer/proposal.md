@@ -1,26 +1,18 @@
-# Change: Add Tuple Sampling Explorer for Holistic Execution
+# Change: Draw fresh tuples for universal checks
 
 > **GitHub Issue:** [#506](https://github.com/fluent-check/fluent-check/issues/506)
 
 ## Why
 
-The current nested loop execution creates O(sampleSize^n) test evaluations for n quantifiers. For properties with many forall quantifiers, this leads to combinatorial explosion:
-- 3 quantifiers × 1000 samples = 1 billion tests
-- 5 quantifiers × 1000 samples = 10^15 tests
-
-For pure `forall` scenarios (no `exists`), we can avoid this by sampling from the cartesian product directly as tuples, achieving O(budget) complexity regardless of quantifier count.
+Nested exploration allocates about `sampleSize ** (1 / bindings)` draws to each binding. A check with three bindings and a budget of 1,000 evaluates 729 combinations of nine draws per binding. A failure that depends mainly on one binding gets only nine opportunities to appear.
 
 ## What Changes
 
-- **NEW**: `TupleSamplingExplorer` that samples test cases as tuples
-- **NEW**: Factory method `withTupleExploration()` to enable this explorer
-- **NEW**: Preset `fc.strategies.holistic` using tuple exploration
-- Existing `NestedLoopExplorer` unchanged (still default)
+- Use `TupleSamplingExplorer` by default for scenarios with multiple universal bindings.
+- Keep nested evaluation for existential scenarios and the existing single-binding sampler.
+- Preserve generator provenance and use whole tuples for deduplication. Bound corner tuples independently of the number of bindings.
+- Retain `withNestedExploration()` for callers who need the previous sampling schedule. `withTupleExploration()` restores default explorer selection.
 
 ## Impact
 
-- Affected specs: `strategies`
-- Affected code: new `src/strategies/TupleSamplingExplorer.ts`, `src/strategies/presets.ts`
-- No breaking changes - new opt-in feature
-- **Limitation**: Only works for pure `forall` scenarios (no `exists`)
-- Depends on: `refactor-extract-explorer`, `refactor-extract-scenario-ast`
+The default multi-binding sample sequence changes, including for recorded seeds. Seed replay remains deterministic within a given strategy. The evaluator, shrinking rules, and quantifier order remain part of the same scenario contract.

@@ -2,50 +2,40 @@
 
 ### Requirement: Tuple Sampling Explorer
 
-The system SHALL provide a `TupleSamplingExplorer` that samples test cases as tuples from the cartesian product.
+The system SHALL provide an explorer that draws fresh complete tuples for scenarios with multiple universal bindings.
 
-#### Scenario: Flat iteration complexity
-- **WHEN** exploring a scenario with N forall quantifiers
-- **THEN** the number of property evaluations SHALL be O(budget)
-- **AND** it SHALL NOT grow exponentially with quantifier count
+#### Scenario: Multiple universal bindings
+- **WHEN** a scenario has multiple `forall` bindings and no `exists` bindings
+- **THEN** each generated random tuple SHALL draw a fresh value from each binding's arbitrary
+- **AND** the evaluation count SHALL stay within the configured limit
+- **AND** the same generator state, strategy, and seed SHALL reproduce the sample sequence
 
-#### Scenario: Build tuple arbitrary
-- **WHEN** exploring a scenario
-- **THEN** all quantifier arbitraries SHALL be combined into a single tuple arbitrary
-- **AND** samples SHALL be drawn from this combined arbitrary
+#### Scenario: Apply sampling configuration
+- **WHEN** tuple exploration uses biased or deduplicated sampling
+- **THEN** bias SHALL prioritize a bounded number of corner tuples
+- **AND** deduplication SHALL compare entire tuples
 
-#### Scenario: Convert to named test cases
-- **WHEN** a tuple is sampled
-- **THEN** it SHALL be converted to a record with quantifier names as keys
+#### Scenario: Shrink a tuple counterexample
+- **WHEN** a tuple falsifies a property
+- **THEN** the scenario SHALL preserve each binding's original pick for shrinking
+- **AND** the resulting counterexample SHALL still falsify the property
 
-#### Scenario: Reject exists quantifiers
-- **WHEN** a scenario contains `exists` quantifiers
-- **THEN** TupleSamplingExplorer SHALL throw an error
-- **AND** the error SHALL explain that nested exploration is required for existential semantics
+## MODIFIED Requirements
 
-#### Scenario: Handle given predicates
-- **WHEN** a scenario contains `given` predicates
-- **THEN** test cases not satisfying the predicate SHALL be skipped
+### Requirement: Explorer Configuration
 
-### Requirement: Tuple Exploration Configuration
+The system SHALL allow configuring which Explorer implementation to use.
 
-The system SHALL allow configuring tuple sampling exploration.
+#### Scenario: Configure via factory
+- **WHEN** `factory.withNestedExploration()` is called
+- **THEN** the resulting checker SHALL use NestedLoopExplorer
 
-#### Scenario: Enable via factory
+#### Scenario: Explicit tuple exploration
 - **WHEN** `factory.withTupleExploration()` is called
 - **THEN** the resulting checker SHALL use TupleSamplingExplorer
 
-### Requirement: Holistic Strategy Preset
-
-The system SHALL provide a `holistic` preset optimized for multi-quantifier properties.
-
-#### Scenario: Holistic preset configuration
-- **WHEN** `fc.strategies.holistic` is used
-- **THEN** it SHALL use TupleSamplingExplorer
-- **AND** it SHALL include bias toward corner cases
-- **AND** it SHALL include deduplication
-
-#### Scenario: Holistic preset usage
-- **WHEN** a scenario with 5+ forall quantifiers uses the holistic preset
-- **THEN** it SHALL complete within the budget
-- **AND** execution time SHALL NOT grow exponentially
+#### Scenario: Default explorer
+- **WHEN** no explorer is explicitly configured
+- **THEN** the checker SHALL use tuple sampling for scenarios with multiple universal bindings
+- **AND** scenarios with existential quantifiers SHALL use nested exploration
+- **AND** scenarios with zero or one binding SHALL use the existing evaluator and sampler

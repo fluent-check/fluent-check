@@ -81,14 +81,13 @@ export abstract class Arbitrary<A> {
    * and corner cases are not taken into account.
    */
   sample(sampleSize = 10, generator: () => number = Math.random): NonNullable<FluentPick<A>>[] {
-    const picks: (FluentPick<A> | undefined)[] = []
+    const picks: FluentPick<A>[] = []
     for (let i = 0; i < sampleSize; i++) {
       const pick = this.pick(generator)
       if (pick === undefined) break
       picks.push(pick)
     }
-    // TypeScript 5.5 automatically infers NonNullable<FluentPick<A>>[] from filter - no explicit type guard needed!
-    return picks.filter((pick) => pick !== undefined)
+    return picks
   }
 
   /**
@@ -106,23 +105,16 @@ export abstract class Arbitrary<A> {
     const buckets = new Map<number, FluentPick<A>[]>()
     let resultSize = 0
 
-    const has = (value: A): boolean => {
-      const h = hash(value)
-      const bucket = buckets.get(h)
-      return bucket?.some(p => eq(p.value, value)) ?? false
-    }
-
-    const add = (pick: FluentPick<A>): boolean => {
-      if (has(pick.value)) return false
+    const add = (pick: FluentPick<A>): void => {
       const h = hash(pick.value)
       const bucket = buckets.get(h)
       if (bucket !== undefined) {
+        if (bucket.some(existing => eq(existing.value, pick.value))) return
         bucket.push(pick)
       } else {
         buckets.set(h, [pick])
       }
       resultSize++
-      return true
     }
 
     // Add corner cases first
