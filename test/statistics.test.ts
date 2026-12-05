@@ -4,7 +4,6 @@ import {
   sampleSizeForConfidence,
   expectedTestsToDetectFailure,
   detectionProbability,
-  calculateBayesianConfidence,
   type ArbitraryStatistics,
   type TargetStatistics,
   type ShrinkingStatistics
@@ -375,8 +374,15 @@ describe('Statistics tests', () => {
     describe('sampleSizeForConfidence', () => {
       it('calculates required tests for target confidence', () => {
         const n = sampleSizeForConfidence(0.999, 0.95)
-        expect(calculateBayesianConfidence(n, 0, 0.999)).to.be.at.least(0.95)
-        expect(calculateBayesianConfidence(n - 1, 0, 0.999)).to.be.lessThan(0.95)
+        expect(n).to.equal(2995)
+        expect(0.999 ** n).to.be.at.most(0.05)
+        expect(0.999 ** (n - 1)).to.be.greaterThan(0.05)
+      })
+
+      it('preserves exact boundaries and requests above the former cap', () => {
+        expect(sampleSizeForConfidence(0.5, 0.875)).to.equal(3)
+        expect(sampleSizeForConfidence(0.99999, 0.95)).to.equal(299572)
+        expect(sampleSizeForConfidence(1 - Number.EPSILON / 2, 0.95)).to.equal(Infinity)
       })
 
       it('returns lower values for lower thresholds', () => {
@@ -400,6 +406,8 @@ describe('Statistics tests', () => {
         expect(() => sampleSizeForConfidence(1, 0.95)).to.throw()
         expect(() => sampleSizeForConfidence(0.99, 0)).to.throw()
         expect(() => sampleSizeForConfidence(0.99, 1)).to.throw()
+        expect(() => sampleSizeForConfidence(NaN, 0.95)).to.throw()
+        expect(() => sampleSizeForConfidence(0.999, NaN)).to.throw()
       })
     })
 

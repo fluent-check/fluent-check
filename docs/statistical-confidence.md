@@ -30,6 +30,8 @@ For a fixed confidence level `1 - α`, let `k₀` be the first whole `k` satisfy
 
 For `q = 0.999`, 95% confidence requires 2,995 consecutive valid passes. With checks every 100 draws, an uninterrupted run ordinarily stops at 3,000. A 1,000-draw check can reach approximately 63.23% confidence at that threshold.
 
+`sampleSizeForConfidence(q, level)` uses the runner's first-failure rule. It returns `Infinity` when the required count exceeds JavaScript's safe integer range. `statistics.confidenceReport` gives the effective draw cap, stop reason, valid passes, failures, discards, and the remaining passes for each requested goal. A zero-failure run with valid draws also includes a one-sided upper failure-rate bound at the requested confidence. The bound concerns the pass-rate distribution conditional on preconditions. Text, Markdown, and JSON display this evidence and the separate Bayesian interval. [Runner and fast-check measurements](performance/statistical-guidance.md#confidence-planning-and-reporting)
+
 ## Coverage targets
 
 `checkCoverage()` draws a fixed number of complete universal tuples. It counts each `cover` or `coverTable` target separately, including observations from discarded tuples. The interval estimates each target's frequency in the generated input distribution. Each target has its own two-sided Clopper–Pearson interval at the requested confidence level, 95% by default. [Exact binomial intervals](https://www.itl.nist.gov/div898/software/dataplot/refman2/auxillar/exacbici.htm)

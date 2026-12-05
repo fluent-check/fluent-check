@@ -1,15 +1,11 @@
-import {calculateBayesianConfidence} from './bayesianConfidence.js'
-
 /**
  * Calculates the minimum number of tests required to achieve a target confidence level
  * that the true pass rate exceeds a given threshold, assuming zero failures.
- *
- * Uses binary search to find the smallest n where:
- * P(p > threshold | n successes, 0 failures) >= targetConfidence
+ * The independent first-failure test requires threshold ** n <= 1 - targetConfidence.
  *
  * @param threshold - Pass rate threshold (0 < threshold < 1), e.g., 0.999 for 99.9%
  * @param targetConfidence - Target confidence level (0 < targetConfidence < 1), e.g., 0.95 for 95%
- * @returns Minimum number of tests required (assuming all pass)
+ * @returns Minimum number of tests required, or Infinity beyond the safe integer range
  *
  * @example
  * ```typescript
@@ -22,29 +18,20 @@ export function sampleSizeForConfidence(
   threshold: number,
   targetConfidence: number
 ): number {
-  if (threshold <= 0 || threshold >= 1) {
+  if (!(threshold > 0 && threshold < 1)) {
     throw new Error(`Threshold must be between 0 and 1, got ${threshold}`)
   }
-  if (targetConfidence <= 0 || targetConfidence >= 1) {
+  if (!(targetConfidence > 0 && targetConfidence < 1)) {
     throw new Error(`Target confidence must be between 0 and 1, got ${targetConfidence}`)
   }
 
-  // Binary search for minimum n
-  let low = 1
-  let high = 100000 // Upper bound - should be sufficient for any practical use
-
-  while (low < high) {
-    const mid = Math.floor((low + high) / 2)
-    const confidence = calculateBayesianConfidence(mid, 0, threshold)
-
-    if (confidence >= targetConfidence) {
-      high = mid
-    } else {
-      low = mid + 1
-    }
-  }
-
-  return low
+  const logThreshold = Math.log(threshold)
+  const logAlpha = Math.log1p(-targetConfidence)
+  const passes = Math.max(1, Math.ceil(logAlpha / logThreshold))
+  if (!Number.isSafeInteger(passes)) return Infinity
+  if (passes > 1 && (passes - 1) * logThreshold <= logAlpha) return passes - 1
+  if (passes * logThreshold <= logAlpha) return passes
+  return passes < Number.MAX_SAFE_INTEGER ? passes + 1 : Infinity
 }
 
 /**

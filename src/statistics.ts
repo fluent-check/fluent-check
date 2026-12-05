@@ -18,6 +18,8 @@ export {
   type HistogramBin,
   type TargetStatistics,
   type ShrinkingStatistics,
+  type ConfidenceGoal,
+  type ConfidenceReport,
   type FluentStatistics,
   Verbosity,
 

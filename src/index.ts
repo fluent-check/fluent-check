@@ -87,6 +87,8 @@ export {
   type LogEntry,
   type LogLevel,
   type FluentStatistics,
+  type ConfidenceGoal,
+  type ConfidenceReport,
   type ArbitraryStatistics,
   type DistributionStatistics,
   type LengthStatistics,

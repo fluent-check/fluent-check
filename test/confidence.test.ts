@@ -15,6 +15,54 @@ import {
 } from './test-utils.js'
 
 describe('Confidence Calculation', () => {
+  it('uses the planner boundary and reports the same evidence in all formats', () => {
+    const threshold = 0.999
+    const goal = 0.95
+    const need = fc.sampleSizeForConfidence(threshold, goal)
+    const run = (draws: number) => fc.scenario()
+      .config(fc.strategy().withSampleSize(draws).withPassRateThreshold(threshold))
+      .forall('x', fc.constant(1)).then(() => true).checkWithConfidence(goal, {seed: 42})
+
+    expect(run(need - 1).outcome).to.equal('exhausted')
+    expect(run(need).outcome).to.equal('sampled-pass')
+    const {statistics} = run(1000)
+    expect(statistics.confidenceReport).to.deep.include({validPasses: 1000, failures: 0, discarded: 0,
+      passRateThreshold: threshold, stopReason: 'draw-limit', drawLimit: 1000})
+    expect(statistics.confidenceReport?.goals).to.deep.equal([
+      {kind: 'target', confidence: goal, requiredPasses: need, remainingPasses: 1995, met: false}
+    ])
+    expect(statistics.confidenceReport?.failureRateBound?.upper).to.be.closeTo(1 - 0.05 ** (1 / 1000), 1e-14)
+    for (const format of ['text', 'markdown'] as const) {
+      const output = fc.FluentReporter.formatStatistics(statistics, {format})
+      expect(output).to.include('1995 remaining')
+      expect(output).to.include('upper failure-rate bound on valid draws')
+      expect(output).to.include('Bayesian 95% pass-rate interval')
+    }
+    expect(JSON.parse(fc.FluentReporter.formatStatistics(statistics, {format: 'json'}))).to.deep.include({
+      confidence: statistics.confidence,
+      confidenceReport: statistics.confidenceReport,
+      credibleInterval: statistics.credibleInterval
+    })
+  })
+
+  it('distinguishes a counterexample, discarded cases, and an unavailable draw', () => {
+    const strategy = fc.strategy().withSampleSize(10)
+    const failure = fc.scenario().config(strategy).forall('x', fc.constant(1)).then(() => false)
+      .checkWithConfidence(0.95)
+    expect(failure.statistics.confidenceReport).to.deep.include({stopReason: 'counterexample', failures: 1})
+    expect(failure.statistics.confidenceReport?.failureRateBound).to.equal(undefined)
+    expect(failure.statistics.confidenceReport?.goals[0]?.remainingPasses).to.equal(null)
+
+    const discarded = fc.scenario().config(strategy).forall('x', fc.constant(1)).when(() => fc.pre(false))
+      .then(() => true).checkWithConfidence(0.95)
+    expect(discarded.statistics.confidenceReport).to.deep.include({stopReason: 'draw-limit', discarded: 10})
+    expect(discarded.statistics.confidenceReport?.failureRateBound).to.equal(undefined)
+
+    const unavailable = fc.scenario().config(strategy).forall('x', fc.empty()).then(() => true)
+      .checkWithConfidence(0.95)
+    expect(unavailable.statistics.confidenceReport).to.deep.include({stopReason: 'unavailable-draw', validPasses: 0})
+  })
+
   describe('calculateBayesianConfidence', () => {
     it('should calculate high confidence after many successes', () => {
       // With threshold 0.99 (99% pass rate), 1000 successes should give high confidence

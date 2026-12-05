@@ -130,6 +130,42 @@ export class FluentReporter extends Error {
     ]
   }
 
+  private static percent(rate: number): string {
+    return `${Number((100 * rate).toPrecision(6))}%`
+  }
+
+  private static confidenceRows(statistics: FluentStatistics): string[][] {
+    const rows: string[][] = []
+    const report = statistics.confidenceReport
+    if (report !== undefined) {
+      rows.push(
+        ['Sampling', 'Independent draws with replacement'],
+        ['Stop reason', report.stopReason],
+        ['Draw budget', String(report.drawLimit)],
+        ['Valid passes / failures / discarded', `${report.validPasses} / ${report.failures} / ${report.discarded}`],
+        ['Pass-rate threshold on valid draws', this.percent(report.passRateThreshold)],
+        ['Achieved confidence', this.percent(report.achievedConfidence)]
+      )
+      if (report.failureRateBound !== undefined) {
+        const {upper, confidence} = report.failureRateBound
+        rows.push([`${this.percent(confidence)} upper failure-rate bound on valid draws`, this.percent(upper)])
+      }
+      for (const goal of report.goals) {
+        const required = goal.requiredPasses ?? 'beyond the safe integer range'
+        const remaining = goal.remainingPasses ?? 'unavailable'
+        rows.push([`${this.percent(goal.confidence)} ${goal.kind}`, goal.met ? 'met'
+          : `unmet (${required} valid passes required, ${remaining} remaining)`])
+      }
+    } else if (statistics.confidence !== undefined) {
+      rows.push(['Achieved confidence', this.percent(statistics.confidence)])
+    }
+    if (statistics.credibleInterval !== undefined) {
+      const [lower, upper] = statistics.credibleInterval
+      rows.push(['Bayesian 95% pass-rate interval', `${this.percent(lower)} to ${this.percent(upper)}`])
+    }
+    return rows
+  }
+
   private static formatText(
     statistics: FluentStatistics,
     detailed: boolean,
@@ -152,6 +188,11 @@ export class FluentReporter extends Error {
     if (statistics.executionTimeBreakdown !== undefined) {
       lines.push(`    Exploration: ${statistics.executionTimeBreakdown.exploration}ms`)
       lines.push(`    Shrinking: ${statistics.executionTimeBreakdown.shrinking}ms`)
+    }
+    const confidence = this.confidenceRows(statistics)
+    if (confidence.length > 0) {
+      lines.push('\nConfidence:')
+      for (const [name, value] of confidence) lines.push(`  ${name}: ${value}`)
     }
 
     if (this.hasKeys(statistics.labels)) {
@@ -275,6 +316,10 @@ export class FluentReporter extends Error {
       md.heading('Statistics', {level: 2}),
       md.table(['Metric', 'Value'], mainTableRows)
     )
+    const confidence = this.confidenceRows(statistics)
+    if (confidence.length > 0) {
+      blocks.push(md.heading('Confidence', {level: 3}), md.table(['Metric', 'Value'], confidence))
+    }
 
     // Labels section
     if (this.hasKeys(statistics.labels)) {
@@ -395,32 +440,7 @@ export class FluentReporter extends Error {
     statistics: FluentStatistics,
     detailed: boolean
   ): string {
-    const output: FluentStatistics = {
-      testsRun: statistics.testsRun,
-      testsPassed: statistics.testsPassed,
-      testsDiscarded: statistics.testsDiscarded,
-      executionTimeMs: statistics.executionTimeMs,
-      ...(statistics.executionTimeBreakdown !== undefined && {
-        executionTimeBreakdown: statistics.executionTimeBreakdown
-      }),
-      ...(statistics.labels !== undefined && {labels: statistics.labels}),
-      ...(statistics.labelPercentages !== undefined && {
-        labelPercentages: statistics.labelPercentages
-      }),
-      ...(statistics.events !== undefined && {events: statistics.events}),
-      ...(statistics.eventPercentages !== undefined && {
-        eventPercentages: statistics.eventPercentages
-      }),
-      ...(statistics.targets !== undefined && {targets: statistics.targets}),
-      ...(statistics.coverageResults !== undefined && {
-        coverageResults: statistics.coverageResults
-      }),
-      ...(detailed && statistics.arbitraryStats !== undefined && {
-        arbitraryStats: statistics.arbitraryStats
-      }),
-      ...(statistics.shrinking !== undefined && {shrinking: statistics.shrinking})
-    }
-
-    return JSON.stringify(output, null, 2)
+    const {arbitraryStats, ...summary} = statistics
+    return JSON.stringify(detailed ? {...summary, arbitraryStats} : summary, null, 2)
   }
 }

@@ -144,6 +144,30 @@ export interface ShrinkingStatistics {
   improvementsMade: number
 }
 
+export interface ConfidenceReport {
+  readonly method: 'independent-first-failure'
+  readonly passRateThreshold: number
+  readonly achievedConfidence: number
+  readonly validPasses: number
+  readonly failures: number
+  readonly discarded: number
+  readonly drawLimit: number
+  readonly stopReason: 'counterexample' | 'confidence-reached' | 'draw-limit' | 'time-limit' | 'unavailable-draw'
+  readonly goals: readonly ConfidenceGoal[]
+  /** One-sided bound on the conditional failure rate when there are no observed failures. */
+  readonly failureRateBound?: {readonly confidence: number; readonly upper: number}
+}
+
+export interface ConfidenceGoal {
+  readonly kind: 'target' | 'minimum'
+  readonly confidence: number
+  /** Null when the requirement exceeds the safe integer range. */
+  readonly requiredPasses: number | null
+  /** Conditional on no future counterexample. Null after failure or above the safe integer range. */
+  readonly remainingPasses: number | null
+  readonly met: boolean
+}
+
 /**
  * Basic execution statistics for property-based tests.
  */
@@ -181,6 +205,8 @@ export interface FluentStatistics {
   shrinking?: ShrinkingStatistics
   /** One minus the one-sided p-value for the configured pass-rate threshold (0-1, optional). */
   confidence?: number
+  /** Evidence and stopping context for an independent first-failure check. */
+  confidenceReport?: ConfidenceReport
   /** 95% credible interval for true pass rate [lower, upper] (optional) */
   credibleInterval?: [number, number]
 }

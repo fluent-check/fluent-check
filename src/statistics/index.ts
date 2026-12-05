@@ -23,6 +23,8 @@ export type {
   HistogramBin,
   TargetStatistics,
   ShrinkingStatistics,
+  ConfidenceGoal,
+  ConfidenceReport,
   FluentStatistics
 } from './types.js'
 export {Verbosity} from './types.js'
