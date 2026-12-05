@@ -395,11 +395,11 @@ export function buildResult<Rec extends {}, Inputs extends {} = Partial<Rec>>(
   outcome: CheckOutcome<Rec>,
   coverage?: VerifyCoverageOptions
 ): FluentResult<Rec, Inputs> {
-  const statistics = context.statisticsAggregator.aggregate(outcome.statisticsInput)
-  if (coverage !== undefined) {
-    const verification = verifyCoverage(context.scenario, statistics, coverage)
-    if (verification.coverageResults.length > 0) statistics.coverageResults = verification.coverageResults
-  }
+  const aggregated = context.statisticsAggregator.aggregate(outcome.statisticsInput)
+  const coverageResults = coverage === undefined ? undefined
+    : verifyCoverage(context.scenario, aggregated, coverage).coverageResults
+  const statistics = coverageResults !== undefined && coverageResults.length > 0
+    ? {...aggregated, coverageResults} : aggregated
   return new FluentResult<Rec, Inputs>(
     outcome.satisfiable,
     outcome.example,

@@ -148,6 +148,14 @@ describe('Coverage Requirements', () => {
       expect(() => result.assertCoverage({allowInconclusive: true})).not.to.throw()
     })
 
+    it('adds coverage evidence to frozen statistics from a custom aggregator', () => {
+      const defaultAggregator = new fc.DefaultStatisticsAggregator()
+      const result = scenarioWithSampleSize(10).forall('x', fc.constant(1))
+        .cover(20, () => true, 'all').then(() => true)
+        .checkCoverage({statisticsAggregator: {aggregate: input => Object.freeze(defaultAggregator.aggregate(input))}})
+      expect(result.statistics.coverageResults?.[0]?.status).to.equal('met')
+    })
+
     it('should verify coverage requirements and return results', () => {
       const result = scenarioWithSampleSize(2000)
         .forall('x', fc.integer(-100, 100))
