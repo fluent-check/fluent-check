@@ -72,7 +72,9 @@ export class FluentResult<Rec extends {} = {}> {
       const prefix = message !== undefined && message !== '' ? `${message}: ` : ''
       const exampleStr = JSON.stringify(this.example)
       const seedStr = this.seed !== undefined ? ` (seed: ${this.seed})` : ''
-      if (this.outcome === 'proven-fail') throw new Error(`${prefix}The finite-domain search proved the property false`)
+      if (this.outcome === 'proven-fail') {
+        throw new Error(`${prefix}The finite-domain search proved the property false${seedStr}`)
+      }
       throw new Error(`${prefix}Expected property to be satisfiable, but found counterexample: ${exampleStr}${seedStr}`)
     }
   }

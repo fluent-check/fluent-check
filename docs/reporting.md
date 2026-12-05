@@ -75,21 +75,21 @@ Verbosity controls how much detail is included:
 
 ### Coverage Reporting
 
-Coverage targets declared with `cover`/`coverTable` are verified by `checkCoverage()`. The returned `FluentResult.statistics.coverageResults` array includes observed percentages, Wilson score confidence intervals, and a `satisfied` flag for each target.
+`checkCoverage()` verifies targets declared with `cover` and `coverTable` using a fixed sample of independent universal draws. Each entry in `statistics.coverageResults` gives the observed percentage, an exact binomial confidence interval, and a `status` of `met`, `missed`, or `inconclusive`. A confirmed miss raises an error. The `satisfied` flag is true for `met`.
 
 ```typescript
 const result = fc.scenario()
   .forall('n', fc.integer(-10, 10))
-.cover(40, ({n}) => n < 0, 'negative')
+  .cover(40, ({n}) => n < 0, 'negative')
   .then(({n}) => n + 0 === n)
   .checkCoverage({ confidence: 0.99 })
 
 for (const entry of result.statistics.coverageResults ?? []) {
-  console.log(entry.label, entry.observedPercentage.toFixed(1), entry.satisfied)
+  console.log(entry.label, entry.observedPercentage.toFixed(1), entry.status)
 }
 ```
 
-If you want coverage data to flow through a custom reporter, call `check()` with your desired reporting options and then run `verifyCoverage(...)` manually using the returned statistics.
+Read the coverage entries from the returned result to include them in a custom report. [Sampling and interval assumptions](statistical-confidence.md#coverage-targets)
 
 ## Progress reporting
 

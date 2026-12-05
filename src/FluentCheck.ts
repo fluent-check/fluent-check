@@ -308,8 +308,8 @@ export class FluentCheck<
   }
 
   /**
-   * Check the property with a target confidence level.
-   * Executes tests until the specified confidence level is achieved.
+   * Check a universal property using independent draws and a target confidence level.
+   * Stops at the configured budget, the first counterexample, or the scheduled confidence target.
    *
    * @param level - Target confidence level (0 < level < 1), e.g., 0.99 for 99% confidence
    * @param options - Optional configuration
@@ -323,13 +323,12 @@ export class FluentCheck<
    *   .then(({x}) => x * x >= 0)
    *   .checkWithConfidence(0.999)
    *
-   * console.log(result.statistics.confidence)       // 0.9992
-   * console.log(result.statistics.testsRun)         // 6905 (variable)
-   * console.log(result.statistics.credibleInterval) // [0.9995, 1.0]
+   * console.log(result.outcome)                     // 'exhausted' at the default sample size
+   * console.log(result.statistics.confidence)       // approximately 0.6323
    * ```
    */
   checkWithConfidence(level: number, options?: CheckOptions): FluentResult<Rec> {
-    if (level <= 0 || level >= 1) {
+    if (!(level > 0 && level < 1)) {
       throw new Error(`Confidence level must be between 0 and 1, got ${level}`)
     }
 
@@ -344,13 +343,7 @@ export class FluentCheck<
       ? baseFactory.clone()
       : new FluentStrategyFactory<Rec>()
 
-    // Configure with confidence target (only override confidence-related settings)
     factory.withConfidence(level)
-
-    // Use a reasonable default for maxIterations (10x sample size or 50000, whichever is smaller)
-    const sampleSize = factory.configuration.sampleSize ?? 1000
-    const maxIterations = Math.min(sampleSize * 10, 50000)
-    factory.withMaxIterations(maxIterations)
 
     const executionConfig: ExecutionConfig = {
       ...baseConfig,
@@ -361,13 +354,12 @@ export class FluentCheck<
   }
 
   /**
-   * Check the property and verify coverage requirements.
-   * Executes tests and verifies that all coverage requirements are satisfied using statistical confidence intervals.
+   * Check coverage over a fixed budget of independent universal draws.
    *
    * @param options - Optional configuration
    * @param options.confidence - Confidence level for coverage verification (default 0.95)
    * @returns A FluentResult with coverage verification results
-   * @throws Error if coverage requirements are not satisfied
+   * @throws Error if a coverage requirement is conclusively missed
    *
    * @example
    * ```typescript
@@ -381,17 +373,16 @@ export class FluentCheck<
    * // Check coverage results
    * if (result.statistics.coverageResults) {
    *   for (const coverage of result.statistics.coverageResults) {
-   *     console.log(`${coverage.label}: ${coverage.satisfied ? 'PASS' : 'FAIL'}`)
+   *     console.log(`${coverage.label}: ${coverage.status}`)
    *   }
    * }
    * ```
    */
   checkCoverage(options?: { confidence?: number }): FluentResult<Rec> {
-    // Execute tests (same as check())
-    const result = this.check()
-
-    // Extract coverage nodes from scenario
     const scenario = this.buildScenario()
+    const config = this.#resolveExecutionConfig(this.pathFromRoot())
+    const coverage = scenario.nodes.some(node => node.type === 'cover' || node.type === 'coverTable')
+    const result = runCheck(scenario, {...config, coverage})
 
     // Verify coverage requirements
     const verification = verifyCoverage(scenario, result.statistics, options)
@@ -409,7 +400,7 @@ export class FluentCheck<
 
     // Create new result with coverage verification
     // Throw error if any requirements not satisfied
-    if (!verification.allSatisfied) {
+    if (verification.unsatisfied.length > 0) {
       const unsatisfiedList = verification.unsatisfied.map(req => `  - ${req}`).join('\n')
       throw new Error(`Coverage requirements not satisfied:\n${unsatisfiedList}`)
     }

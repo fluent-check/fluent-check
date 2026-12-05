@@ -2,6 +2,7 @@ import * as fc from '../src/index'
 import {it, describe} from 'mocha'
 import {expect} from 'chai'
 import {wilsonScoreInterval} from '../src/statistics'
+import {verifyCoverage} from '../src/statisticsCoverage.js'
 import {
   scenarioWithSampleSize,
   getCoverageResults,
@@ -89,7 +90,7 @@ describe('Coverage Requirements', () => {
         .forall('x', fc.integer(-100, 100))
         .cover(10, ({x}) => x < 0, 'negative')
         .cover(10, ({x}) => x > 0, 'positive')
-        .cover(0.5, ({x}) => x === 0, 'zero') // Lower requirement for rare case
+        .cover(0.05, ({x}) => x === 0, 'zero')
         .then(({x}) => Math.abs(x) >= 0)
         .checkCoverage()
 
@@ -184,11 +185,10 @@ describe('Coverage Requirements', () => {
       const coverage = coverageResults[0]
       if (coverage === undefined) throw new Error('Expected coverage entry')
       expect(coverage.observedPercentage).to.equal(0)
-      // With zero tests, Wilson interval should be [0, 1] (full uncertainty)
       expect(coverage.confidenceInterval[0]).to.equal(0)
-      expect(coverage.confidenceInterval[1]).to.equal(100) // Scaled to percentage
-      // With 0 tests and interval [0, 100], 10% requirement is satisfied (10 <= 100)
-      expect(coverage.satisfied).to.be.true
+      expect(coverage.confidenceInterval[1]).to.equal(100)
+      expect(coverage.status).to.equal('inconclusive')
+      expect(coverage.satisfied).to.be.false
     })
   })
 
@@ -242,6 +242,25 @@ describe('Coverage Requirements', () => {
   })
 
   describe('coverage satisfaction logic', () => {
+    it('keeps both interval tails within their error allowance at the binomial boundary', () => {
+      const trials = 100
+      const rate = 0.1
+      const scenario = fc.scenario().forall('x', fc.constant(0))
+        .cover(10, () => true, 'boundary').buildScenario()
+      const statistics = {testsRun: trials, testsPassed: trials, testsDiscarded: 0, executionTimeMs: 0}
+      let probability = (1 - rate) ** trials
+      let missed = 0
+      let met = 0
+      for (let hits = 0; hits <= trials; hits++) {
+        const coverage = verifyCoverage(scenario, {...statistics, coverageHits: [hits]}).coverageResults[0]
+        if (coverage?.status === 'missed') missed += probability
+        if (coverage?.status === 'met') met += probability
+        probability *= (trials - hits) * rate / ((hits + 1) * (1 - rate))
+      }
+      expect(missed).to.be.within(0.015, 0.025)
+      expect(met).to.be.within(0.015, 0.025)
+    })
+
     it('should satisfy requirement when observed is clearly above required', () => {
       // 80% observed, 10% required - should easily pass
       const result = scenarioWithSampleSize(100)
@@ -269,27 +288,39 @@ describe('Coverage Requirements', () => {
       }).to.throw('Coverage requirements not satisfied')
     })
 
-    it('should use upper bound of confidence interval for satisfaction', () => {
-      // This tests the R <= U logic: even if observed is slightly below required,
-      // if the upper confidence bound is >= required, it should pass
-      const result = scenarioWithSampleSize(200)
-        .forall('x', fc.integer(0, 100))
-        .cover(10, ({x}) => x < 12, 'small-values') // ~12% expected, 10% required
+    it('reports an interval crossing the target as inconclusive', () => {
+      const result = scenarioWithSampleSize(20)
+        .forall('x', fc.constant(1))
+        .cover(10, ({x}) => x === 0, 'zero')
         .then(() => true)
         .checkCoverage()
 
       const coverageResults = getCoverageResults(result)
       const coverage = coverageResults[0]
       if (coverage === undefined) throw new Error('Expected coverage entry')
-      // The requirement should be satisfied because upper bound of CI >= 10%
-      expect(coverage.satisfied).to.be.true
-      expect(coverage.requiredPercentage).to.equal(10)
-      // Upper bound should be >= 10%
-      expect(coverage.confidenceInterval[1]).to.be.greaterThanOrEqual(10)
+      expect(coverage.status).to.equal('inconclusive')
+      expect(coverage.satisfied).to.be.false
+      expect(coverage.confidenceInterval[0]).to.equal(0)
+      expect(coverage.confidenceInterval[1]).to.be.closeTo(16.8433, 0.001)
     })
   })
 
   describe('coverage with classification', () => {
+    it('counts coverage declarations independently of labels with the same name', () => {
+      const result = scenarioWithSampleSize(20)
+        .forall('x', fc.constant(1))
+        .coverTable('x', {one: 10}, () => 'one')
+        .classify(() => true, 'shared')
+        .cover(10, () => false, 'shared')
+        .then(() => false)
+        .checkCoverage()
+
+      expect(result.outcome).to.equal('counterexample')
+      expect(result.statistics.testsRun).to.equal(20)
+      expect(getCoverageResults(result).map(({label, observedPercentage, status}) => [label, observedPercentage, status]))
+        .to.deep.equal([['x.one', 100, 'met'], ['shared', 0, 'inconclusive']])
+    })
+
     it('should work alongside existing classification methods', () => {
       const result = scenarioWithSampleSize(100)
         .forall('x', fc.integer(-50, 50))

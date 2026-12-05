@@ -1,7 +1,9 @@
 # testing Specification
 
 ## Purpose
-TBD - created by archiving change add-confidence-termination. Update Purpose after archive.
+
+Defines the library test suite and the checks used to validate public behavior and type contracts.
+
 ## Requirements
 ### Requirement: Statistical Foundation Evidence Tests
 

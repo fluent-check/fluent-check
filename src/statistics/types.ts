@@ -14,7 +14,9 @@ export interface CoverageResult {
   observedPercentage: number
   /** Whether the requirement was satisfied */
   satisfied: boolean
-  /** Wilson score confidence interval for observed percentage */
+  /** Whether the whole interval meets the target, misses it, or overlaps it. */
+  status: 'met' | 'missed' | 'inconclusive'
+  /** Exact binomial confidence interval for the label frequency, in percent. */
   confidenceInterval: [number, number]
   /** The confidence level used (default 0.95) */
   confidence: number
@@ -165,6 +167,8 @@ export interface FluentStatistics {
   labelPercentages?: Record<string, number>
   /** Coverage verification results (optional) */
   coverageResults?: CoverageResult[]
+  /** Counts per declared coverage target from a completed fixed-budget sample. */
+  coverageHits?: readonly number[]
   /** Per-arbitrary statistics (optional, requires withDetailedStatistics()) */
   arbitraryStats?: Record<string, ArbitraryStatistics>
   /** Event counts (optional, tracked when fc.event() is used) */
@@ -175,7 +179,7 @@ export interface FluentStatistics {
   targets?: Record<string, TargetStatistics>
   /** Shrinking statistics (optional) */
   shrinking?: ShrinkingStatistics
-  /** Bayesian confidence that property holds (0-1, optional) */
+  /** One minus the one-sided p-value for the configured pass-rate threshold (0-1, optional). */
   confidence?: number
   /** 95% credible interval for true pass rate [lower, upper] (optional) */
   credibleInterval?: [number, number]

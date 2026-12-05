@@ -24,6 +24,7 @@ export interface ExecutionConfig {
   strategyFactory?: FluentStrategyFactory
   rngBuilder?: (seed: number) => () => number
   seed?: number | undefined
+  coverage?: boolean
 }
 
 /**
@@ -51,7 +52,10 @@ export function prepareCheckExecution<Rec extends {}>(
 
   // Build components from factory
   const executableScenario = createExecutableScenario(scenario)
-  const explorer = factory.buildExplorer()
+  const {targetConfidence, minConfidence, passRateThreshold} = factory.configuration
+  const usesConfidence = targetConfidence !== undefined || minConfidence !== undefined || passRateThreshold !== undefined
+  const statisticalMode = executionConfig.coverage === true ? 'coverage' : usesConfidence ? 'confidence' : undefined
+  const explorer = factory.buildExplorer(statisticalMode)
   const shrinker = factory.buildShrinker()
   const shrinkBudget = factory.buildShrinkBudget()
   const {sampler, randomGenerator} = factory.buildStandaloneSampler()

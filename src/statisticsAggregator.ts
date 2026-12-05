@@ -1,12 +1,13 @@
 import type {DetailedExplorationStats} from './strategies/Explorer.js'
 import type {FluentStatistics, ShrinkingStatistics} from './statistics.js'
-import {calculateBayesianConfidence, calculateCredibleInterval} from './statistics.js'
+import {calculateCredibleInterval} from './statistics.js'
 
 export interface StatisticsAggregationInput {
   testsRun: number
   skipped: number
   testsPassed?: number
-  exhaustive?: true
+  confidence?: number
+  coverageHits?: readonly number[]
   executionTimeMs: number
   counterexampleFound: boolean
   executionTimeBreakdown: { exploration: number; shrinking: number }
@@ -45,13 +46,11 @@ export class DefaultStatisticsAggregator implements StatisticsAggregator {
       executionTimeBreakdown
     }
 
-    // Calculate Bayesian confidence and credible interval
-    // Only calculate if we have at least one test result
-    if (testsRun > skipped && input.exhaustive !== true) {
-      const threshold = input.passRateThreshold ?? 0.999
-      stats.confidence = calculateBayesianConfidence(testsPassed, testsFailed, threshold)
+    if (input.confidence !== undefined && testsRun > skipped) {
+      stats.confidence = input.confidence
       stats.credibleInterval = calculateCredibleInterval(testsPassed, testsFailed)
     }
+    if (input.coverageHits !== undefined) stats.coverageHits = input.coverageHits
 
     if (labels !== undefined) {
       stats.labels = labels

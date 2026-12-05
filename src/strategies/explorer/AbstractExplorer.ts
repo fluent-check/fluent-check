@@ -16,7 +16,7 @@ import {unwrapBoundTestCase} from '../../check/unwrapBoundTestCase.js'
 import type {Sampler} from '../Sampler.js'
 import type {BoundTestCase} from '../types.js'
 import type {StatisticsContext} from '../../statistics.js'
-import {runWithStatisticsContext, calculateBayesianConfidence} from '../../statistics.js'
+import {runWithStatisticsContext} from '../../statistics.js'
 
 import type {ExplorationBudget} from './types/ExplorationBudget.js'
 import type {ExplorationResult, DetailedExplorationStats} from './types/ExplorationResult.js'
@@ -330,6 +330,8 @@ export abstract class AbstractExplorer<Rec extends {}> implements Explorer<Rec> 
     }
 
     const record = this.unwrapTestCase(testCase)
+    const coverageHits = state.coverageHits
+    let coverageIndex = 0
 
     for (const node of classificationNodes) {
       let label: string
@@ -349,20 +351,29 @@ export abstract class AbstractExplorer<Rec extends {}> implements Explorer<Rec> 
           state.labels.set(label, (state.labels.get(label) ?? 0) + 1)
           break
         case 'cover':
-          // Cover nodes work like classify nodes - count label when predicate is true
           if (node.predicate(record)) {
             label = node.label
             state.labels.set(label, (state.labels.get(label) ?? 0) + 1)
+            if (coverageHits !== undefined) coverageHits[coverageIndex] = (coverageHits[coverageIndex] ?? 0) + 1
           }
+          coverageIndex++
           break
         case 'coverTable': {
           // CoverTable nodes work like label nodes - get category and count with qualified name
           const category = node.getCategory(record)
-          if (category in node.categories) {
+          if (Object.hasOwn(node.categories, category)) {
             label = `${node.name}.${category}`
             state.labels.set(label, (state.labels.get(label) ?? 0) + 1)
           }
-          // If category not in categories object, ignore (could log warning in future)
+          if (coverageHits !== undefined) {
+            const categories = Object.keys(node.categories)
+            const index = categories.indexOf(category)
+            if (index >= 0) {
+              const slot = coverageIndex + index
+              coverageHits[slot] = (coverageHits[slot] ?? 0) + 1
+            }
+            coverageIndex += categories.length
+          }
           break
         }
       }
@@ -456,53 +467,7 @@ export abstract class AbstractExplorer<Rec extends {}> implements Explorer<Rec> 
   }
 
   protected isOutOfBudget(budget: ExplorationBudget, state: ExplorationState): boolean {
-    const MIN_TESTS_FOR_CONFIDENCE = 10
-    // Check confidence periodically (configurable interval, default 100 tests)
-    const shouldCheckConfidence = budget.targetConfidence !== undefined || budget.minConfidence !== undefined
-    const confidenceCheckInterval = budget.confidenceCheckInterval ?? 100
-    const shouldCheckNow = shouldCheckConfidence &&
-      (state.testsRun - state.lastConfidenceCheck >= confidenceCheckInterval || state.testsRun >= budget.maxTests)
-
-    if (shouldCheckNow && state.testsRun > 0) {
-      if (state.testsRun >= MIN_TESTS_FOR_CONFIDENCE) {
-        const threshold = budget.passRateThreshold ?? 0.999
-        const confidence = calculateBayesianConfidence(state.testsPassed, state.testsFailed, threshold)
-
-        // Early termination: if target confidence reached, stop
-        if (budget.targetConfidence !== undefined && confidence >= budget.targetConfidence) {
-          state.budgetExceeded = false // Not really exceeded, just reached target
-          return true
-        }
-      }
-      state.lastConfidenceCheck = state.testsRun
-    }
-
-    // Check maxIterations safety bound
-    if (budget.maxIterations !== undefined && state.testsRun >= budget.maxIterations) {
-      state.budgetExceeded = true
-      return true
-    }
-
-    // Check maxTests
-    if (state.testsRun >= budget.maxTests) {
-      // If minConfidence is set and not met, continue (unless maxIterations reached)
-      if (budget.minConfidence !== undefined) {
-        if (state.testsRun >= MIN_TESTS_FOR_CONFIDENCE) {
-          const threshold = budget.passRateThreshold ?? 0.999
-          const confidence = calculateBayesianConfidence(state.testsPassed, state.testsFailed, threshold)
-          if (confidence < budget.minConfidence) {
-            // Continue past maxTests if maxIterations allows
-            if (budget.maxIterations === undefined || state.testsRun < budget.maxIterations) {
-              return false // Continue exploring
-            }
-          }
-        } else {
-          // Not enough tests yet, continue if maxIterations allows
-          if (budget.maxIterations === undefined || state.testsRun < budget.maxIterations) {
-            return false // Continue exploring
-          }
-        }
-      }
+    if (state.testsRun >= Math.min(budget.maxTests, budget.maxIterations ?? Infinity)) {
       state.budgetExceeded = true
       return true
     }

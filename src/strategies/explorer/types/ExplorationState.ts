@@ -9,8 +9,7 @@ export interface ExplorationState {
   budgetExceeded: boolean
   startTime: number
   labels: Map<string, number>
-  /** Last test run number when confidence was checked (for periodic checking) */
-  lastConfidenceCheck: number
+  coverageHits?: number[]
 }
 
 /**
@@ -24,7 +23,6 @@ export function createExplorationState(): ExplorationState {
     testsFailed: 0,
     budgetExceeded: false,
     startTime: Date.now(),
-    labels: new Map<string, number>(),
-    lastConfidenceCheck: 0
+    labels: new Map<string, number>()
   }
 }

@@ -18,6 +18,8 @@ interface ExplorationCounts {
   readonly skipped: number
   readonly testsPassed?: number
   readonly exhaustive?: true
+  readonly independentConfidence?: number
+  readonly coverageHits?: readonly number[]
   readonly labels?: Record<string, number>
   readonly detailedStats?: DetailedExplorationStats
 }

@@ -592,23 +592,23 @@ console.log(result.statistics.labels)          // { small: ~50, large: ~50 }
 
 ### Coverage Requirements
 
-Use `cover` and `coverTable` to declare minimum coverage targets for important categories. Run `checkCoverage()` to verify the targets using Wilson score confidence intervals (95% by default, configurable per run).
+Use `cover` and `coverTable` to declare minimum coverage targets for important categories. `checkCoverage()` uses a fixed sample of independent draws and reports `met`, `missed`, or `inconclusive` from exact binomial intervals. The confidence level defaults to 95%.
 
 ```typescript
 const result = fc.scenario()
   .forall('x', fc.integer(-100, 100))
   .cover(40, ({x}) => x < 0, 'negative') // at least 40% negative
   .cover(40, ({x}) => x > 0, 'positive') // at least 40% positive
-.coverTable('parity', { even: 45, odd: 45 }, ({x}) => x % 2 === 0 ? 'even' : 'odd')
+  .coverTable('parity', { even: 45, odd: 45 }, ({x}) => x % 2 === 0 ? 'even' : 'odd')
   .then(({x}) => x + 0 === x)
-  .checkCoverage({ confidence: 0.99 }) // throws if requirements are not statistically supported
+  .checkCoverage({ confidence: 0.99 }) // throws for a confirmed miss
 
 for (const entry of result.statistics.coverageResults ?? []) {
-  console.log(`${entry.label}: ${entry.observedPercentage.toFixed(1)}% (CI ${entry.confidenceInterval[0].toFixed(1)}-${entry.confidenceInterval[1].toFixed(1)})`)
+  console.log(`${entry.label}: ${entry.status} (${entry.observedPercentage.toFixed(1)}%)`)
 }
 ```
 
-Coverage nodes reuse the same labeling system as `classify()`/`label()`/`collect()`, so your statistics include both distribution insights and verification results.
+Coverage nodes add labels for descriptive reporting and count their targets separately. [Confidence and coverage](docs/statistical-confidence.md)
 
 ### Detailed Statistics
 
@@ -672,6 +672,7 @@ For more details on each feature, check out our detailed documentation:
 - [Shrinking experiment and candidate prioritization](docs/research/shrink-candidate-prioritization.md)
 - [Comparison with other property-testing libraries](docs/fluentcheck-comparison.md)
 - [Customizable Strategies](docs/customizable-strategies.md)
+- [Improvement Roadmap](docs/roadmap.md)
 - [Composable Arbitraries](docs/composable-arbitraries.md)
 - [Chained Type Inference](docs/chained-type-inference.md)
 - [Corner Case Prioritization](docs/corner-case-prioritization.md)

@@ -156,7 +156,8 @@ describe('Confidence-Based Termination', () => {
       assertSatisfiable(result)
       getConfidence(result) // Verify confidence exists
       // Should eventually reach minConfidence or hit maxIterations
-      expect(result.statistics.testsRun).to.be.greaterThanOrEqual(100)
+      expect(result.statistics.testsRun).to.equal(1000)
+      expect(result.outcome).to.equal('exhausted')
     })
 
     it('should validate confidence level', () => {
@@ -306,17 +307,15 @@ describe('Confidence-Based Termination', () => {
   })
 
   describe('Confidence with existential quantifiers', () => {
-    it('should calculate confidence for exists scenarios', () => {
+    it('reports a witness without a pass-rate estimate for existential scenarios', () => {
       const result = scenarioWithSampleSize(200) // Increased to ensure witness is found
         .exists('x', fc.integer(0, 100))
         .then(({x}) => x > 10) // Easier condition to satisfy
         .check()
 
       assertSatisfiable(result)
-      const confidence = getConfidence(result)
-      expect(result.statistics.credibleInterval).to.exist
-      // Confidence should be calculated based on the exploration results
-      assertValidConfidence(confidence)
+      expect(result.statistics.confidence).to.equal(undefined)
+      expect(result.statistics.credibleInterval).to.equal(undefined)
     })
   })
 
@@ -353,23 +352,25 @@ describe('Confidence-Based Termination', () => {
       expect(result.example.x).to.be.lessThanOrEqual(51)
     })
 
-    it('checkWithConfidence should preserve bias configuration', () => {
+    it('draws with replacement independently of corner bias for confidence checks', () => {
       const result = fc.scenario()
         .config(fc.strategy()
           .withBias()
-          .withSampleSize(500))
+          .withoutReplacement()
+          .withRandomGenerator(() => () => 0.75)
+          .withSampleSize(4))
         .forall('x', fc.integer(0, 100))
-        .then(({x}) => x >= 0)
+        .then(({x}) => x === 75)
         .checkWithConfidence(0.90)
 
       expect(result.satisfiable).to.be.true
-      // Bias should be preserved (hard to test directly, but check doesn't throw)
+      expect(result.statistics.testsRun).to.equal(4)
     })
   })
 
   describe('Statistics include confidence', () => {
-    it('should include confidence in all results', () => {
-      const result = scenarioWithSampleSize(100)
+    it('includes confidence and its descriptive Bayesian interval in an independent run', () => {
+      const result = fc.scenario().config(fc.strategy().withSampleSize(100).withPassRateThreshold(0.999))
         .forall('x', fc.integer())
         .then(({x}) => x * x >= 0)
         .check()
@@ -384,16 +385,34 @@ describe('Confidence-Based Termination', () => {
     })
 
     it('should calculate confidence correctly for passed tests', () => {
-      const result = scenarioWithSampleSize(1000)
+      const result = fc.scenario().config(fc.strategy().withSampleSize(1000).withPassRateThreshold(0.999))
         .forall('x', fc.integer(0, 100))
         .then(({x}) => x >= 0) // Always true
         .check()
 
       assertSatisfiable(result)
       const confidence = getConfidence(result)
-      // With 1000 passing tests and default threshold 0.999, confidence should be reasonable
-      // (confidence that pass rate > 99.9% given 1000 successes is around 0.63)
-      assertValidConfidence(confidence, 0.5, 1.0)
+      expect(confidence).to.be.closeTo(1 - 0.999 ** 1000, 1e-12)
+    })
+
+    it('does not infer confidence from a Cartesian sample', () => {
+      const result = fc.scenario()
+        .config(fc.strategy().withNestedExploration().withConfidence(0.95))
+        .forall('x', fc.integer(0, 10)).forall('ignored', fc.integer(0, 10))
+        .then(() => true).check()
+      expect(result.statistics.confidence).to.equal(undefined)
+    })
+
+    it('stops drawing at the first scheduled crossing of the one-sided test', () => {
+      let draws = 0
+      const result = fc.scenario()
+        .config(fc.strategy().withConfidence(0.95).withPassRateThreshold(0.90).withConfidenceCheckInterval(1)
+          .withRandomGenerator(() => () => { draws++; return 0.2 }))
+        .forall('x', fc.integer()).forall('ignored', fc.integer()).then(() => true).check()
+      expect(result.statistics.testsRun).to.equal(29)
+      expect(draws).to.equal(58)
+      expect(result.statistics.confidence).to.be.at.least(0.95)
+      expect(1 - 0.9 ** 28).to.be.lessThan(0.95)
     })
   })
 })

@@ -1,141 +1,70 @@
-import type {Scenario, CoverNode, CoverTableNode} from './Scenario.js'
+import type {Scenario} from './Scenario.js'
 import type {FluentStatistics, CoverageResult} from './statistics.js'
-import {wilsonScoreInterval} from './statistics.js'
+import {BetaDistribution} from './statistics.js'
 
-/**
- * Options for coverage verification.
- */
 export interface VerifyCoverageOptions {
-  /** Confidence level for coverage verification (default 0.95) */
+  /** Confidence level for each coverage interval, default 0.95. */
   confidence?: number
 }
 
-/**
- * Result of coverage verification.
- */
 export interface CoverageVerificationResult {
-  /** All coverage requirements and their results */
   coverageResults: CoverageResult[]
-  /** Coverage requirements that were not satisfied */
+  /** Requirements whose intervals are wholly below the target. */
   unsatisfied: string[]
-  /** Whether all coverage requirements were satisfied */
+  /** Every requirement has enough evidence to establish its target. */
   allSatisfied: boolean
 }
 
-/**
- * Verify coverage requirements for a scenario against collected statistics.
- *
- * @param scenario - The scenario containing coverage requirements
- * @param statistics - The collected statistics from test execution
- * @param options - Verification options (confidence level)
- * @returns Coverage verification result
- *
- * @example
- * ```typescript
- * const scenario = fc.scenario()
- *   .forall('x', fc.integer(-100, 100))
- *   .cover(10, ({x}) => x < 0, 'negative')
- *   .cover(10, ({x}) => x > 0, 'positive')
- *   .then(({x}) => Math.abs(x) >= 0)
- *   .buildScenario();
- *
- * // After running tests...
- * const verification = verifyCoverage(scenario, result.statistics, { confidence: 0.99 });
- * if (!verification.allSatisfied) {
- *   console.error('Coverage requirements not met:', verification.unsatisfied);
- * }
- * ```
- */
+function binomialInterval(hits: number, trials: number, confidence: number): [number, number] {
+  const tail = (1 - confidence) / 2
+  const lower = hits === 0 ? 0 : hits === trials ? Math.exp(Math.log(tail) / trials)
+    : new BetaDistribution(hits, trials - hits + 1).inv(tail)
+  const upper = hits === trials ? 1 : hits === 0 ? -Math.expm1(Math.log(tail) / trials)
+    : new BetaDistribution(hits + 1, trials - hits).inv(1 - tail)
+  return [100 * lower, 100 * upper]
+}
+
+/** Compare coverage requirements against a completed fixed-budget sample. */
 export function verifyCoverage<Rec extends {} = {}>(
   scenario: Scenario<Rec>,
   statistics: FluentStatistics,
   options: VerifyCoverageOptions = {}
 ): CoverageVerificationResult {
   const confidence = options.confidence ?? 0.95
-  if (confidence <= 0 || confidence >= 1) {
+  if (!(confidence > 0 && confidence < 1)) {
     throw new Error(`Confidence level must be between 0 and 1, got ${confidence}`)
   }
 
-  // Extract coverage nodes from scenario
-  const coverNodes = scenario.nodes.filter(
-    (node): node is CoverNode<Rec> => node.type === 'cover'
-  )
-  const coverTableNodes = scenario.nodes.filter(
-    (node): node is CoverTableNode<Rec> => node.type === 'coverTable'
-  )
-
-  // If no coverage requirements, return early
-  if (coverNodes.length === 0 && coverTableNodes.length === 0) {
-    return {
-      coverageResults: [],
-      unsatisfied: [],
-      allSatisfied: true
+  const requirements = scenario.nodes.flatMap(node => {
+    if (node.type === 'cover') return [{label: node.label, requiredPercentage: node.requiredPercentage}]
+    if (node.type === 'coverTable') {
+      return Object.entries(node.categories).map(([category, requiredPercentage]) =>
+        ({label: `${node.name}.${category}`, requiredPercentage}))
     }
-  }
-
-  // Build coverage requirements list
-  const coverageRequirements: Array<{ label: string; requiredPercentage: number }> = []
-
-  // Add cover node requirements
-  for (const node of coverNodes) {
-    coverageRequirements.push({
-      label: node.label,
-      requiredPercentage: node.requiredPercentage
-    })
-  }
-
-  // Add coverTable node requirements (one per category)
-  for (const node of coverTableNodes) {
-    for (const [category, percentage] of Object.entries(node.categories)) {
-      coverageRequirements.push({
-        label: `${node.name}.${category}`,
-        requiredPercentage: percentage
-      })
-    }
-  }
-
-  // Verify coverage requirements
-  const coverageResults: CoverageResult[] = []
+    return []
+  })
+  const {coverageHits, testsRun} = statistics
   const unsatisfied: string[] = []
-
-  const labels = statistics.labels ?? {}
-  const testsRun = statistics.testsRun
-
-  for (const requirement of coverageRequirements) {
-    const labelCount = labels[requirement.label] ?? 0
-    const observedPercentage = testsRun > 0 ? (labelCount / testsRun) * 100 : 0
-
-    // Calculate Wilson score interval for observed percentage
-    const [lower, upper] = wilsonScoreInterval(labelCount, testsRun, confidence)
-    const confidenceInterval: [number, number] = [lower * 100, upper * 100]
-
-    // Requirement is satisfied if the required percentage is not greater than the
-    // upper bound of the confidence interval. This means it's statistically
-    // plausible that the true percentage meets or exceeds the requirement.
-    const requiredPct = requirement.requiredPercentage / 100
-    const satisfied = requiredPct <= upper
-
-    coverageResults.push({
-      label: requirement.label,
-      requiredPercentage: requirement.requiredPercentage,
-      observedPercentage,
-      satisfied,
-      confidenceInterval,
-      confidence
-    })
-
-    if (!satisfied) {
-      const ciStr = `[${confidenceInterval[0].toFixed(2)}, ${confidenceInterval[1].toFixed(2)}]`
-      unsatisfied.push(
-        `${requirement.label}: required ${requirement.requiredPercentage}%, ` +
-        `observed ${observedPercentage.toFixed(2)}% (CI: ${ciStr})`
-      )
+  const coverageResults = requirements.map((requirement, index): CoverageResult => {
+    const {label, requiredPercentage} = requirement
+    const labelCount = statistics.labels !== undefined && Object.hasOwn(statistics.labels, label)
+      ? statistics.labels[label] ?? 0
+      : 0
+    const hits = coverageHits === undefined
+      ? Math.min(testsRun, labelCount)
+      : coverageHits[index] ?? 0
+    const observedPercentage = testsRun > 0 ? 100 * hits / testsRun : 0
+    const confidenceInterval: [number, number] = coverageHits !== undefined && testsRun > 0
+      ? binomialInterval(hits, testsRun, confidence)
+      : [0, 100]
+    const [lower, upper] = confidenceInterval
+    const status = requiredPercentage <= lower ? 'met' : requiredPercentage > upper ? 'missed' : 'inconclusive'
+    if (status === 'missed') {
+      unsatisfied.push(`${label}: required ${requiredPercentage}%, observed ${observedPercentage.toFixed(2)}% ` +
+        `(CI: [${lower.toFixed(2)}, ${upper.toFixed(2)}])`)
     }
-  }
+    return {...requirement, observedPercentage, status, satisfied: status === 'met', confidenceInterval, confidence}
+  })
 
-  return {
-    coverageResults,
-    unsatisfied,
-    allSatisfied: unsatisfied.length === 0
-  }
+  return {coverageResults, unsatisfied, allSatisfied: coverageResults.every(result => result.satisfied)}
 }

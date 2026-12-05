@@ -19,9 +19,9 @@ Strategies control how scenarios explore inputs, shrink failures, and collect st
 - `withVerbosity(level)` – control reporting detail (`Quiet`, `Normal`, `Verbose`, `Debug`)
 - `withRandomGenerator(builder, seed?)` – plug in a custom RNG (seed stored on the result)
 - Confidence-based termination:
-  - `withConfidence(level)` – stop early once confidence is reached (bounded by `sampleSize`)
+  - `withConfidence(level)` – use independent universal draws and stop once the threshold test reaches the target
   - `withMinConfidence(level)` – if confidence is still low at `sampleSize`, continue (requires `withMaxIterations(...)`)
-  - `withPassRateThreshold(threshold)` – “pass rate > threshold” target for confidence calculation (default 0.999)
+  - `withPassRateThreshold(threshold)` – pass-rate threshold for the one-sided test (default 0.999)
   - `withMaxIterations(count)` – safety cap when continuing past `sampleSize`
   - `withConfidenceCheckInterval(interval)` – how often confidence is evaluated (default 100 tests)
 

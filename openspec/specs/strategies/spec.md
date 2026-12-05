@@ -3,7 +3,9 @@
 ## Purpose
 
 Test execution strategies that control how property-based tests generate and evaluate test cases.
+
 ## Requirements
+
 ### Requirement: Strategy Factory
 
 The system SHALL provide a `FluentStrategyFactory` for building customized test strategies using a fluent API.
@@ -245,9 +247,15 @@ The system SHALL allow configuring which Explorer implementation to use.
 - **WHEN** `factory.withNestedExploration()` is called
 - **THEN** the resulting checker SHALL use NestedLoopExplorer
 
+#### Scenario: Explicit tuple exploration
+- **WHEN** `factory.withTupleExploration()` is called
+- **THEN** the resulting checker SHALL use TupleSamplingExplorer
+
 #### Scenario: Default explorer
 - **WHEN** no explorer is explicitly configured
-- **THEN** NestedLoopExplorer SHALL be used by default
+- **THEN** the checker SHALL use tuple sampling for scenarios with multiple universal bindings
+- **AND** scenarios with existential quantifiers SHALL use nested exploration
+- **AND** scenarios with zero or one binding SHALL use the existing evaluator and sampler
 
 ### Requirement: Sampler Interface
 
@@ -458,63 +466,57 @@ The system SHALL allow configuring which Shrinker implementation to use.
 
 ### Requirement: Confidence-Based Termination
 
-The system SHALL support terminating test execution when sufficient statistical confidence is achieved.
+The system SHALL support stopping independent universal checks at a target confidence level.
 
 #### Scenario: Terminate at target confidence
-- **WHEN** `.withConfidence(0.99)` is configured
-- **AND** test execution achieves 99% confidence that property holds
-- **THEN** execution terminates early (before sample size limit)
-- **AND** the number of tests run is less than the configured sample size
+- **WHEN** a scheduled confidence check reaches the configured target
+- **THEN** exploration SHALL stop with a sampled pass
 
 #### Scenario: Higher confidence requires more tests
-- **WHEN** the same property is tested with `.withConfidence(0.90)` and `.withConfidence(0.99)`
-- **THEN** the 0.99 confidence test runs more tests than the 0.90 confidence test
-- **AND** both achieve their respective confidence thresholds
+- **WHEN** the requested confidence increases at a fixed pass-rate threshold
+- **THEN** the number of consecutive passes required SHALL increase or stay equal after rounding
 
 #### Scenario: Continue until minimum confidence
-- **WHEN** `.withMinConfidence(0.95)` is configured
-- **AND** sample size is reached but confidence is below 95%
-- **THEN** execution continues until confidence threshold is met
-- **OR** maximum iterations limit is reached
+- **WHEN** `.withMinConfidence(level)` is configured and the initial budget ends below that level
+- **THEN** the runner SHALL continue drawing up to the configured maximum iteration count
 
 #### Scenario: Safety upper bound
-- **WHEN** confidence-based termination is enabled
-- **AND** `.withMaxIterations(50000)` is configured
-- **THEN** execution never exceeds 50000 iterations regardless of confidence
+- **WHEN** `.withMaxIterations(n)` is configured
+- **THEN** exploration SHALL perform at most `n` evaluations
+
+#### Scenario: Target remains unmet
+- **WHEN** the cap is reached and the confidence target is unmet
+- **THEN** the result SHALL be exhausted
 
 ### Requirement: Pass-Rate Threshold Configuration
 
-The system SHALL allow configuring the pass-rate threshold used for confidence calculation.
-
-#### Scenario: Configure pass-rate threshold
-- **WHEN** `.withPassRateThreshold(0.99)` is configured
-- **THEN** confidence is calculated as P(pass_rate > 0.99 | data)
-- **AND** this produces different confidence values than the default threshold (0.999)
+The system SHALL allow callers to configure the pass-rate threshold of the one-sided test.
 
 #### Scenario: Default pass-rate threshold
-- **WHEN** no pass-rate threshold is configured
-- **THEN** the default threshold of 0.999 (99.9%) is used
-- **AND** confidence represents P(pass_rate > 0.999 | data)
+- **WHEN** confidence mode is enabled without a configured threshold
+- **THEN** the runner SHALL test the threshold `0.999`
+
+#### Scenario: Configure pass-rate threshold
+- **WHEN** `.withPassRateThreshold(q)` is configured
+- **THEN** the runner SHALL use `q` for its confidence calculation and stopping rule
 
 #### Scenario: Stricter threshold lowers confidence
-- **WHEN** the same test results are evaluated with thresholds 0.99 and 0.999
-- **THEN** the 0.999 threshold produces lower confidence than 0.99
-- **AND** both use the same underlying statistical model
+- **WHEN** the pass-rate threshold increases while the observed successes stay fixed
+- **THEN** confidence SHALL decrease
 
 ### Requirement: Confidence Terminal Method
 
 The system SHALL provide a convenience method for confidence-based checking.
 
 #### Scenario: Check with confidence
-- **WHEN** `.checkWithConfidence(0.999)` is called
-- **THEN** property is tested until 99.9% confidence is achieved
-- **AND** result includes confidence and credible interval statistics
+- **WHEN** `.checkWithConfidence(level)` is called on a universal scenario with default exploration
+- **THEN** the check SHALL use independent draws and honor the caller's budgets, RNG, and shrinking configuration
+- **AND** exploration SHALL end at a scheduled crossing, a counterexample, or the configured limit
 
 #### Scenario: Preserve factory configuration
-- **WHEN** `.checkWithConfidence(0.95)` is called on a scenario configured with `.config(fc.strategy().withShrinking().withBias())`
-- **THEN** the check uses shrinking and bias settings from the configured factory
-- **AND** only confidence-related settings are overridden
-- **AND** other factory settings (shrinking, bias, deduping, cache, seed) are preserved
+- **WHEN** a configured strategy is used for `.checkWithConfidence(level)`
+- **THEN** its shrinking, explicit explorer, and random generator settings SHALL still apply
+- **AND** independent draws SHALL use sampling with replacement
 
 ### Requirement: Detailed Statistics Configuration
 
@@ -680,3 +682,41 @@ The system SHALL integrate statistics configuration with strategy presets.
 - **THEN** all configured options SHALL be active
 - **AND** they SHALL combine correctly with other options (bias, shrinking, etc.)
 
+### Requirement: Tuple Sampling Explorer
+
+The system SHALL provide an explorer that draws fresh complete tuples for scenarios with multiple universal bindings.
+
+#### Scenario: Multiple universal bindings
+- **WHEN** a scenario has multiple `forall` bindings and no `exists` bindings
+- **THEN** each generated random tuple SHALL draw a fresh value from each binding's arbitrary
+- **AND** the evaluation count SHALL stay within the configured limit
+- **AND** the same generator state, strategy, and seed SHALL reproduce the sample sequence
+
+#### Scenario: Apply sampling configuration
+- **WHEN** tuple exploration uses biased or deduplicated sampling
+- **THEN** bias SHALL prioritize a bounded number of corner tuples
+- **AND** deduplication SHALL compare entire tuples
+
+#### Scenario: Shrink a tuple counterexample
+- **WHEN** a tuple falsifies a property
+- **THEN** the scenario SHALL preserve each binding's original pick for shrinking
+- **AND** the resulting counterexample SHALL still falsify the property
+
+### Requirement: Exhaustive Quantified Search
+
+The system SHALL support opt-in exact quantified search over explicitly enumerable bindings.
+
+#### Scenario: Complete proof
+- **WHEN** `.withExhaustive()` is used with enumerable bindings
+- **THEN** the runner SHALL evaluate the quantifiers in their declared order
+- **AND** universal success and existential refutation SHALL require all their branches to be resolved
+- **AND** a verified existential witness or universal counterexample MAY decide a branch early
+
+#### Scenario: Unresolved branch
+- **WHEN** the search lacks an enumeration, runs out of budget, or cannot decide the formula because of discarded cases
+- **THEN** the result SHALL be exhausted and explain the reason
+
+#### Scenario: Proof evidence
+- **WHEN** an exact decision has decisive leading bindings
+- **THEN** the result SHALL preserve those bindings
+- **AND** proof of unsatisfiability across branches SHALL be distinguishable from a concrete counterexample

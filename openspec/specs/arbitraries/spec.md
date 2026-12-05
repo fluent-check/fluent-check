@@ -3,7 +3,9 @@
 ## Purpose
 
 Data generators for property-based testing that produce random values and support shrinking.
+
 ## Requirements
+
 ### Requirement: Arbitrary Base Class
 
 The system SHALL provide an abstract `Arbitrary<A>` base class that all data generators extend or implement.
@@ -545,3 +547,15 @@ The system SHALL provide an `EstimatedSizeArbitrary<A>` interface that extends `
 - **THEN** the return type SHALL be `EstimatedSize` (not `ArbitrarySize`)
 - **AND** the `credibleInterval` field SHALL be directly accessible
 
+### Requirement: Arbitrary Enumeration
+
+An arbitrary that supports exact enumeration SHALL provide a restartable iterable of picks covering its domain through `enumerate()`.
+
+#### Scenario: Enumerable domain
+- **WHEN** an integer with safe bounds, a constant, a boolean, an explicit choice, or an empty arbitrary is enumerated
+- **THEN** iterating the result SHALL visit every value admitted by the arbitrary
+- **AND** mapped finite picks SHALL preserve their generation provenance
+
+#### Scenario: Unknown enumeration
+- **WHEN** an arbitrary cannot provide an exact enumeration
+- **THEN** `enumerate()` SHALL return `undefined` even when `size()` is available

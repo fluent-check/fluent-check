@@ -1,7 +1,9 @@
 # tooling Specification
 
 ## Purpose
-TBD - created by archiving change migrate-eslint-flat-config. Update Purpose after archive.
+
+Defines the project’s compiler, linting, profiling, and development tooling contracts.
+
 ## Requirements
 ### Requirement: ESLint Flat Config
 
@@ -199,14 +201,7 @@ The project SHALL enable full TypeScript strict mode for maximum type safety.
 
 ### Requirement: Strict Mode Code Patterns
 
-The codebase SHALL use clean, readable patterns for handling `noUncheckedIndexedAccess` strict mode requirements while maintaining type safety. These patterns SHALL be applied consistently across all code that accesses arrays, objects, or optional values.
-
-**Core Principle:** The codebase SHALL ALWAYS prefer type-level solutions over runtime validation when possible. Type-level mechanisms (utility types, mapped types, assertion functions) have zero runtime overhead and provide compile-time guarantees. Runtime checks SHALL only be used when type-level solutions are not feasible.
-
-**Priority Order:**
-1. Type-level solutions first (utility types, mapped types, conditional types)
-2. Assertion functions for runtime validation that must happen
-3. Runtime checks last (only when type-level solutions are not possible)
+The codebase SHALL handle unchecked access consistently using type constraints, assertion functions for runtime validation, and explicit runtime guards where necessary.
 
 #### Scenario: Type-level utility types for non-nullable types (PREFERRED)
 - **WHEN** function return types or variable types can exclude undefined/null at the type level

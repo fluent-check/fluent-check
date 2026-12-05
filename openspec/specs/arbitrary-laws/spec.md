@@ -1,7 +1,9 @@
 # arbitrary-laws Specification
 
 ## Purpose
-TBD - created by archiving change add-arbitrary-laws. Update Purpose after archive.
+
+Defines the sampling, shrinking, and composition laws that arbitrary generators are expected to satisfy.
+
 ## Requirements
 ### Requirement: Arbitrary Law Testing Framework
 

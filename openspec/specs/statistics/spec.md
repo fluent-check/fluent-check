@@ -3,7 +3,9 @@
 ## Purpose
 
 Statistical distributions and confidence calculations for property-based testing.
+
 ## Requirements
+
 ### Requirement: Distribution Base Class
 
 The system SHALL provide an abstract `Distribution` class for probability distributions.
@@ -88,44 +90,40 @@ The system SHALL use statistical methods to estimate the size of filtered arbitr
 
 ### Requirement: Confidence Calculation
 
-The system SHALL calculate Bayesian confidence that a property holds based on test results.
+The runner SHALL calculate a one-sided test of the configured pass-rate threshold using independent universal draws with replacement.
 
 #### Scenario: Calculate confidence after successful tests
-- **WHEN** 1000 tests pass with 0 failures
-- **THEN** `statistics.confidence` reflects high probability (>0.99) that property holds
-- **AND** confidence is calculated using Beta distribution posterior
-- **AND** confidence represents P(pass_rate > threshold | data) where threshold defaults to 0.999
+- **WHEN** the first `k` valid draws pass and the threshold is `q`
+- **THEN** `statistics.confidence` SHALL report `1 - q^k`
 
 #### Scenario: Calculate confidence after mixed results
-- **WHEN** 990 tests pass and 10 fail
-- **THEN** `statistics.confidence` reflects lower probability
-- **AND** confidence accurately represents uncertainty
-- **AND** confidence decreases appropriately with failures
+- **WHEN** a confidence check finds a counterexample
+- **THEN** it SHALL report confidence zero and stop exploration
 
 #### Scenario: Confidence increases with more tests
-- **WHEN** a property passes consistently
-- **AND** confidence is calculated after 100 tests and again after 1000 tests
-- **THEN** confidence after 1000 tests is higher than after 100 tests
-- **AND** the increase reflects the additional evidence
+- **WHEN** independent valid draws continue to pass
+- **THEN** the reported confidence SHALL increase toward one
 
 #### Scenario: Confidence uses configured pass-rate threshold
-- **WHEN** confidence is calculated with `withPassRateThreshold(0.99)` vs default (0.999)
-- **AND** the same test results are used
-- **THEN** the 0.99 threshold produces higher confidence than 0.999
-- **AND** both calculations use the same Beta distribution posterior
+- **WHEN** the pass-rate threshold increases for the same positive number of observed successes
+- **THEN** the reported confidence SHALL decrease
+
+#### Scenario: Other exploration strategies
+- **WHEN** exploration uses a different sampling contract
+- **THEN** the runner SHALL provide descriptive statistics without independent-sample inference
 
 ### Requirement: Credible Interval
 
-The system SHALL provide credible intervals for the true property pass rate.
+The independent confidence runner SHALL provide a separate descriptive Bayesian credible interval.
 
 #### Scenario: Compute credible interval
-- **WHEN** test results are available
-- **THEN** `statistics.credibleInterval` provides a 95% credible interval
-- **AND** the interval is derived from the Beta distribution posterior
+- **WHEN** independent confidence sampling has valid test results
+- **THEN** `statistics.credibleInterval` SHALL contain the 95% Beta posterior interval
+- **AND** the credible interval SHALL NOT determine stopping
 
 #### Scenario: Narrow interval with many tests
-- **WHEN** 10000 tests pass with 0 failures
-- **THEN** the credible interval is narrow (e.g., [0.9997, 1.0])
+- **WHEN** 10000 independent tests pass without a failure
+- **THEN** the credible interval SHALL concentrate near one
 
 ### Requirement: Statistics Aggregator
 
@@ -368,3 +366,22 @@ The system SHALL extend FluentStatistics with detailed statistics fields.
 - **AND** memory overhead SHALL be O(k * n) where k is a small constant and n is the number of quantifiers
 - **NOTE** The 5-15% target is aspirational; 20% is the acceptable upper bound
 
+### Requirement: Fixed-Budget Coverage Inference
+
+The system SHALL verify each declared coverage target using a completed fixed-budget sample of independent universal tuples.
+
+#### Scenario: Decide coverage from the interval
+- **WHEN** the exact binomial interval lies wholly at or above the target
+- **THEN** the result SHALL be `met`
+- **WHEN** the interval lies wholly below the target
+- **THEN** the result SHALL be `missed`
+- **OTHERWISE** the result SHALL be `inconclusive`
+
+#### Scenario: No complete sample
+- **WHEN** a positive requirement lacks a complete fixed-budget sample
+- **THEN** the result SHALL be inconclusive
+
+#### Scenario: Coverage indicators
+- **WHEN** a scenario declares labels and multiple coverage targets
+- **THEN** the runner SHALL count each coverage target independently of labels and other target declarations
+- **AND** discarded tuples SHALL remain in the coverage denominator

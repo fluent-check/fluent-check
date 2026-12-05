@@ -3,7 +3,9 @@
 ## Purpose
 
 The core FluentCheck API for building property-based tests using a fluent, chainable interface.
+
 ## Requirements
+
 ### Requirement: Scenario Builder
 
 The system SHALL provide a `scenario()` function that creates a new FluentCheck instance for building property-based tests.
@@ -104,9 +106,10 @@ The system SHALL provide a `check()` method that executes the property-based tes
 - **THEN** test cases SHALL be generated according to the configured strategy (Explorer, Shrinker, Sampler, and budgets)
 - **AND** a `FluentResult` SHALL be returned with:
   - `satisfiable` boolean
-  - `example` containing the witness or counterexample (unwrapped from FluentPick)
+  - `example` containing the witness, counterexample, or decisive leading bindings when available
   - `seed` for reproducibility
   - `statistics` describing execution metrics
+  - `outcome` distinguishing sampled passes, witnesses, counterexamples, exact decisions, and exhausted searches
 
 #### Scenario: Check orchestration responsibilities
 - **WHEN** `check()` orchestrates execution
@@ -130,6 +133,18 @@ The system SHALL provide a `check()` method that executes the property-based tes
   - Formatting and outputting statistics
   - Logging warnings and debug information
 - **AND** the semantics of `FluentResult` and `FluentStatistics` SHALL remain unchanged regardless of observers
+
+#### Scenario: Budget exhausted on universal property
+- **WHEN** `.check()` exhausts its test or time budget without finding a counterexample in a scenario with only `forall` quantifiers
+- **THEN** the returned FluentResult SHALL have `satisfiable: true`
+- **AND** it SHALL mark `completion` as `exhausted` with budget context (tests run, skipped)
+- **AND** its `example` SHALL be empty (no counterexample or witness)
+
+#### Scenario: Budget exhausted on existential property
+- **WHEN** `.check()` exhausts its test or time budget without finding a satisfying witness in a scenario containing `exists` quantifiers
+- **THEN** the returned FluentResult SHALL have `satisfiable: false`
+- **AND** it SHALL mark `completion` as `exhausted` with budget context (tests run, skipped)
+- **AND** its `example` SHALL be empty (no witness found)
 
 ### Requirement: Type-Safe Chaining
 
@@ -195,12 +210,16 @@ The `FluentResult` class SHALL provide assertion methods for fluent test verific
 #### Scenario: Assert satisfiable failure
 - **WHEN** `assertSatisfiable()` is called on an unsatisfiable result
 - **THEN** an error SHALL be thrown
-- **AND** the error message SHALL include the counterexample
+- **AND** the error message SHALL describe the counterexample, exact refutation, or exhaustion reason
 - **AND** the error message SHALL include the seed for reproducibility
 
 #### Scenario: Assert not satisfiable success
-- **WHEN** `assertNotSatisfiable()` is called on an unsatisfiable result
+- **WHEN** `assertNotSatisfiable()` is called on a result with a counterexample or an exact refutation
 - **THEN** no error SHALL be thrown
+
+#### Scenario: Concrete counterexample requirement
+- **WHEN** `assertCounterExample()` is called on an exact refutation without a single falsifying assignment
+- **THEN** the assertion SHALL distinguish the refutation from a concrete counterexample
 
 #### Scenario: Assert not satisfiable failure
 - **WHEN** `assertNotSatisfiable()` is called on a satisfiable result
@@ -221,6 +240,21 @@ The `FluentResult` class SHALL provide assertion methods for fluent test verific
 #### Scenario: Custom error message
 - **WHEN** an assertion method is called with a custom message
 - **THEN** the custom message SHALL be included in any thrown error
+
+#### Scenario: Assert completion status
+- **WHEN** `assertComplete()` is called on a result with `completion` equal to `complete`
+- **THEN** no error SHALL be thrown
+- **AND** the method SHALL return void
+
+#### Scenario: Assert completion failure on exhaustion
+- **WHEN** `assertComplete()` is called on a result with `completion` equal to `exhausted`
+- **THEN** an error SHALL be thrown
+- **AND** the error message SHALL explain why the search remained incomplete
+
+#### Scenario: Assert absence after an inconclusive search
+- **WHEN** an existential search exhausts its samples without finding a witness, including under a universal quantifier
+- **THEN** the result SHALL be exhausted
+- **AND** `assertNotSatisfiable()` and `assertCounterExample({})` SHALL throw and explain the exhaustion
 
 ### Requirement: Property Shorthand
 
@@ -396,4 +430,3 @@ Property helpers SHALL be usable within `fc.scenario()` chains, including in `.t
 - **WHEN** `fc.props` helpers are used in `fc.pre()` precondition checks
 - **THEN** the helpers SHALL work correctly to skip test cases
 - **AND** skipped cases SHALL be counted separately from failures
-

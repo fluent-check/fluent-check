@@ -8,6 +8,7 @@ import {StandardShrinkStrategy, NoShrinkStrategy, type ShrinkStrategy} from './S
 import {NestedLoopExplorer, type Explorer} from './Explorer.js'
 import {TupleSamplingExplorer} from './explorer/TupleSamplingExplorer.js'
 import {ExhaustiveExplorer} from './explorer/ExhaustiveExplorer.js'
+import {IndependentExplorer} from './explorer/IndependentExplorer.js'
 import {PerArbitraryShrinker, NoOpShrinker, type Shrinker, type ShrinkBudget} from './Shrinker.js'
 import {Verbosity} from '../statistics.js'
 import type {ShrinkingStrategy} from './types.js'
@@ -58,8 +59,7 @@ export class FluentStrategyFactory<Rec extends StrategyBindings = StrategyBindin
    * Explorer factory function for creating explorers.
    * Defaults to tuple sampling with nested evaluation for existential quantifiers.
    */
-  private explorerFactory: <R extends StrategyBindings>() => Explorer<R> =
-    <R extends StrategyBindings>() => new TupleSamplingExplorer<R>()
+  private explorerFactory: (<R extends StrategyBindings>() => Explorer<R>) | undefined
 
   /**
    * Shrinker factory function for creating shrinkers.
@@ -289,7 +289,7 @@ export class FluentStrategyFactory<Rec extends StrategyBindings = StrategyBindin
    * ```
    */
   withConfidence(level: number): this {
-    if (level <= 0 || level >= 1) {
+    if (!(level > 0 && level < 1)) {
       throw new Error(`Confidence level must be between 0 and 1, got ${level}`)
     }
     this.configuration = {...this.configuration, targetConfidence: level}
@@ -317,7 +317,7 @@ export class FluentStrategyFactory<Rec extends StrategyBindings = StrategyBindin
    * ```
    */
   withMinConfidence(level: number): this {
-    if (level <= 0 || level >= 1) {
+    if (!(level > 0 && level < 1)) {
       throw new Error(`Confidence level must be between 0 and 1, got ${level}`)
     }
     this.configuration = {...this.configuration, minConfidence: level}
@@ -353,8 +353,7 @@ export class FluentStrategyFactory<Rec extends StrategyBindings = StrategyBindin
 
   /**
    * Sets the pass-rate threshold for confidence calculation.
-   * This threshold is used in the Bayesian confidence calculation to determine
-   * the confidence that the true pass rate exceeds this threshold.
+   * Independent confidence checks use this threshold in their one-sided test.
    *
    * @param threshold - Pass rate threshold (0 < threshold < 1), e.g., 0.999 for 99.9% pass rate
    * @returns This factory for method chaining
@@ -372,7 +371,7 @@ export class FluentStrategyFactory<Rec extends StrategyBindings = StrategyBindin
    * ```
    */
   withPassRateThreshold(threshold: number): this {
-    if (threshold <= 0 || threshold >= 1) {
+    if (!(threshold > 0 && threshold < 1)) {
       throw new Error(`Pass rate threshold must be between 0 and 1, got ${threshold}`)
     }
     this.configuration = {...this.configuration, passRateThreshold: threshold}
@@ -430,7 +429,7 @@ export class FluentStrategyFactory<Rec extends StrategyBindings = StrategyBindin
 
   /** Draws fresh tuples for multiple universal bindings and preserves nested existential evaluation. */
   withTupleExploration() {
-    this.explorerFactory = <R extends StrategyBindings>() => new TupleSamplingExplorer<R>()
+    this.explorerFactory = undefined
     return this
   }
 
@@ -517,8 +516,10 @@ export class FluentStrategyFactory<Rec extends StrategyBindings = StrategyBindin
   /**
    * Builds an explorer based on configuration.
    */
-  buildExplorer(): Explorer<Rec> {
-    return this.explorerFactory<Rec>()
+  buildExplorer(statisticalMode?: 'confidence' | 'coverage'): Explorer<Rec> {
+    if (this.explorerFactory !== undefined) return this.explorerFactory<Rec>()
+    if (statisticalMode !== undefined) return new IndependentExplorer<Rec>(statisticalMode)
+    return new TupleSamplingExplorer<Rec>()
   }
 
   /**
