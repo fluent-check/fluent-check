@@ -16,12 +16,12 @@ export function extractExistentialWitness<Rec extends {}>(
       .map(q => q.name)
   )
 
-  const example: Record<string, unknown> = {}
+  const entries: [string, unknown][] = []
   for (const key in boundTestCase) {
     if (Object.prototype.hasOwnProperty.call(boundTestCase, key) && existentialNames.has(key)) {
-      example[key] = boundTestCase[key].value
+      entries.push([key, boundTestCase[key].value])
     }
   }
 
-  return example as Rec
+  return Object.fromEntries(entries) as Rec
 }

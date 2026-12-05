@@ -96,8 +96,16 @@ type _T7 = Expect<Equal<typeof chainedConfig, FluentProperty<[number, string]>>>
 
 import {type FluentResult} from '../../src/FluentCheck.js'
 
-const checkResult = prop(integer(), x => x >= 0).check()
-type _T8 = Expect<Equal<typeof checkResult, FluentResult<PropExample<[number]>>>>
+const checkResult = prop(integer(), string(), (n, s) => n >= s.length).check({seed: 42})
+type _T8 = Expect<Equal<PropExample<[number, string]>, {arg0: number, arg1: string}>>
+type _T8a = Expect<Equal<typeof checkResult, FluentResult<PropExample<[number, string]>, PropExample<[number, string]>>>>
+const evidence = checkResult.evidence
+if (evidence.kind === 'counterexample') {
+  evidence.bindings.arg0.toFixed()
+  evidence.bindings.arg1.toUpperCase()
+  // @ts-expect-error The tuple has two positions.
+  evidence.bindings.arg2
+}
 
 // ============================================================================
 // Test: assert() returns void
@@ -119,6 +127,9 @@ prop(integer(), (x): boolean => x >= 0)
 
 // @ts-expect-error: Predicate should receive number, not string
 prop(integer(), (x: string) => x.length > 0)
+
+// @ts-expect-error: A callback cannot narrow the arbitrary's generated type.
+prop(integer(), (x: 0) => x === 0)
 
 // @ts-expect-error: Predicate should receive (number, string), not (string, number)
 prop(integer(), string(), (a: string, b: number) => true)

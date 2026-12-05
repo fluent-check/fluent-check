@@ -2,21 +2,17 @@
 
 Make bounded quantified testing usable in a production test suite. A developer should be able to install FluentCheck, express a finite `forall().exists()` property, and reproduce a failing case from the result. The allocator and scheduler studies establish what works on small domains and show where domain modeling and search order matter. [Allocator pilot](#3-validate-bounded-quantified-search-on-a-real-workload) · [Scheduler study](research/quantified-scheduling.md)
 
-## Next milestone
+## Release milestone
 
 ### 1. Ship an installable release and one complete example
+
+Publication is deferred.
 
 CI already tests the tarball in a clean consumer on Node 24 and 26. As of December 5, 2026, GitHub still defaults to `master`, the maintained code is on `main`, and the public npm registry returns HTTP 404 for `fluent-check`. Align the repository's default branch and release tag with the maintained code. Publish the tarball that passed the release workflow. Turn the scheduler study into a short walkthrough covering a proven pass, a refutation with job windows, and an exhausted search. [Repository](https://github.com/fluent-check/fluent-check) · [npm registry](https://registry.npmjs.org/fluent-check) · [Release workflow](actions.md#release-process)
 
 This milestone is complete when a clean project can install the published version by name, type-check it, and run the walkthrough on Node 24 and 26.
 
-## After the release
-
-### 2. Make quantified results easy to inspect and replay
-
-Give consumers typed access to the evidence for each outcome. A concrete counterexample can identify a complete failing assignment. A mixed refutation can identify a leading universal binding whose remaining existential search failed. An exhausted result should explain which limit or unsupported domain stopped the check. Provide a way to replay the deciding branch on the same property and domains while preserving quantifier order, so a user can turn a failure into a regression test. [Current result contract](reporting.md#using-check-as-a-data-api) · [Replay issue](https://github.com/fluent-check/fluent-check/issues/431)
-
-This milestone is complete when a clean TypeScript consumer can handle each of these outcomes without casting partial bindings to a complete input. Tests must independently reproduce a mixed refutation and verify that a replay with insufficient budget reports exhaustion.
+## Next milestones
 
 ### 3. Validate the workflow in a consuming project
 
@@ -119,3 +115,7 @@ Boundary-first shrinking reached the true minimum more often on both simple thre
 ### 11. Profile and optimize the runner
 
 Filtered unions now use point estimates to choose a branch, and event and target collectors retain only what their reports need. On Node 26, filtered-union sampling dropped from 235.8 ms to 43.0 ms per measured batch, and retained heap in a 100,000-case event check dropped from 4.0 MB to 1.37 MB. Arrays with built-in integer or mapped elements used about 11% less CPU on both supported runners. A separate replay matched 4,800 complete seeded picks and the subsequent RNG values. [Runner profile](performance/runner-profile.md)
+
+### 12. Make quantified results easy to inspect and replay
+
+The typed result distinguishes a complete assignment, a partial exact proof, and exhausted search. Replay re-evaluates the saved branch in quantifier order. The clean tarball consumer reproduces a mixed refutation and verifies exhaustion with a smaller replay budget. It also checks editor completions for named and positional inputs, narrowed generators, classification, and proof bindings. TypeScript now catches factories that require unavailable inputs and classification callbacks that refer to values computed later by setup. [Typed evidence and replay](reporting.md#replaying-a-quantified-result) · [Inference audit and follow-ups](chained-type-inference.md)

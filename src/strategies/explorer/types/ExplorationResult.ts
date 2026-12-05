@@ -1,5 +1,6 @@
 import type {BoundTestCase} from '../../types.js'
 import type {ArbitraryStatistics, TargetStatistics} from '../../../statistics.js'
+import type {FluentExhaustionDetail} from '../../../FluentResult.js'
 
 /**
  * Detailed statistics from exploration (optional).
@@ -46,6 +47,7 @@ export interface ExplorationFailed<Rec extends {} = {}> extends ExplorationCount
 export interface ExplorationExhausted extends ExplorationCounts {
   readonly outcome: 'exhausted'
   readonly reason?: 'budget-exhausted' | 'discarded-tests' | 'non-enumerable-domain'
+  readonly detail?: FluentExhaustionDetail
 }
 
 /** An exact decision with any leading bindings that witness or refute the formula. */

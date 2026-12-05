@@ -27,6 +27,28 @@ No console output is produced unless you explicitly enable logging options.
 
 Read `result.outcome` to distinguish a sampled pass, witness, counterexample, exact decision, or exhausted search. `result.completion` distinguishes completed and exhausted runs. `result.reason` describes exhaustion or a counterexample, and `statistics.testsRun` and `skipped` give the test counts. A sampled universal run can retain `satisfiable: true` when stopped early for compatibility. Use `assertComplete()` when the caller requires a completed run. `assertNotSatisfiable()` accepts a concrete counterexample or an exact refutation. `assertCounterExample()` requires a concrete assignment that falsifies the property. [Exact search outcomes](customizable-strategies.md#finite-domain-search)
 
+## Replaying a quantified result
+
+`result.evidence` gives TypeScript a discriminant in `kind`. A concrete counterexample exposes all quantified inputs. An exact refutation or proof exposes the decisive leading bindings as a partial record. The binding record is a shallow snapshot. Exhaustion carries a reason. Exact search also identifies an unsupported binding or the limit it reached when available.
+
+```typescript
+const scheduler = fc.scenario()
+  .config(fc.strategy().withExhaustive().withSampleSize(6))
+  .forall('jobs', fc.tuple(fc.integer(1, 2), fc.integer(1, 2)))
+  .exists('worker', fc.integer(0, 1))
+  .then(({jobs, worker}) => jobs[worker] === 1)
+
+const failure = scheduler.check().evidence
+if (failure.kind === 'proven-fail') {
+  console.log(failure.bindings.jobs) // [2, 2]
+  scheduler.replay(failure, {maxTests: 2}).assertNotSatisfiable()
+}
+```
+
+Replay fixes the saved inputs and preserves the declaration order and roles of the quantifiers. It checks the restricted scenario in exact mode, using the scenario's remaining domains and rerunning the setup and assertions. The returned verdict applies to that restricted branch. A concrete counterexample can be replayed even when its original generators were sampled. A proof replay needs a finite enumeration for every binding that remains free. `maxTests` overrides the evaluation limit for that replay. A replay budget of one in the example yields `exhausted`.
+
+Save either the evidence itself or a regression fixture containing the same `kind` and `bindings`. Use the same quantified names, roles, and stable property and domains to reproduce the original branch. Replay takes the supplied values as fixed inputs without rediscovering them in their original generators. Choose a storage format that preserves the values in use. For example, preserve a property with value `undefined` as present when saving that binding. [Inferred input and evidence types](chained-type-inference.md)
+
 ## Logging statistics
 
 Statistics reporting is implemented via `ResultReporter` implementations:

@@ -35,7 +35,7 @@ const forallResult = new FluentCheck()
   .check()
 
 type ForallResultType = typeof forallResult
-type _T3 = Expect<Equal<ForallResultType, FluentResult<{email: string}>>>
+type _T3 = Expect<Equal<ForallResultType, FluentResult<{email: string}, {email: string}>>>
 type _T4 = Expect<Equal<typeof forallResult.example.email, string>>
 
 // ============================================================================
@@ -48,7 +48,7 @@ const existsResult = new FluentCheck()
   .check()
 
 type ExistsResultType = typeof existsResult
-type _T5 = Expect<Equal<ExistsResultType, FluentResult<{n: number}>>>
+type _T5 = Expect<Equal<ExistsResultType, FluentResult<{n: number}, {n: number}>>>
 type _T6 = Expect<Equal<typeof existsResult.example.n, number>>
 
 // ============================================================================
@@ -62,7 +62,7 @@ const multiForallResult = new FluentCheck()
   .check()
 
 type MultiForallResultType = typeof multiForallResult
-type _T7 = Expect<Equal<MultiForallResultType, FluentResult<{a: number, b: string}>>>
+type _T7 = Expect<Equal<MultiForallResultType, FluentResult<{a: number, b: string}, {a: number, b: string}>>>
 type _T8 = Expect<Equal<typeof multiForallResult.example.a, number>>
 type _T9 = Expect<Equal<typeof multiForallResult.example.b, string>>
 

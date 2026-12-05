@@ -17,10 +17,9 @@ import {
 } from './Scenario.js'
 import type {BoundTestCase} from './strategies/types.js'
 import type {FluentStatistics} from './statistics.js'
-import {FluentResult} from './FluentResult.js'
-import type {CheckOptions} from './check/CheckOptions.js'
-import type {ExecutionConfig} from './check/runCheck.js'
-import {runCheck} from './check/runCheck.js'
+import {FluentResult, type FluentReplayEvidence} from './FluentResult.js'
+import type {CheckOptions, ReplayOptions} from './check/CheckOptions.js'
+import {runCheck, runReplay, type ExecutionConfig} from './check/runCheck.js'
 import {verifyCoverage} from './statisticsCoverage.js'
 
 // Re-export for backwards compatibility
@@ -33,6 +32,12 @@ type ValueResult<V> = Record<string, V>
 
 // Utility types
 type Prettify<T> = { [K in keyof T]: T[K] } & {}
+type AddBinding<Rec, K extends string, V> = Prettify<Rec & Record<K, V>>
+// Statistics callbacks run before setup, so they receive only quantified values.
+type ClassificationInputs<Rec, Inputs> = Pick<Rec, keyof Rec & keyof Inputs>
+type FixtureValue<V> = V extends ((...args: never[]) => unknown) | (abstract new (...args: never[]) => unknown)
+  ? never
+  : V
 
 // Only enforce freshness when Rec has "narrow" (non-broad) keys.
 type HasLiteralKeys<Rec> =
@@ -48,12 +53,13 @@ type FreshName<Rec, K extends string> =
 
 export class FluentCheck<
   Rec extends ParentRec,
-  ParentRec extends {} = {}
+  ParentRec extends {} = {},
+  Inputs extends {} = Rec
 > {
   private strategyFactory?: FluentStrategyFactory
 
   constructor(
-    protected readonly parent: FluentCheck<ParentRec, any> | undefined = undefined
+    protected readonly parent: FluentCheck<ParentRec, any, any> | undefined = undefined
   ) {}
 
   config(strategy: FluentStrategyFactory<Rec>) {
@@ -68,54 +74,67 @@ export class FluentCheck<
    * @param v - A constant value or factory function that computes the value
    *
    * @remarks
-   * Overloads prefer the factory form when a function is provided so inference
-   * flows from the factory return type. Constant values still infer `V` from
-   * the provided value instead of falling back to `unknown`.
+   * Factories receive the current context and infer the binding from their
+   * return type. Use `givenValue` to bind a function directly.
    *
    * @example
    * ```typescript
    * // Factory form - V inferred from return type
    * .given('stack', () => new Stack<number>())
    *
-   * // Constant form - still works, but factory wins in unions
+   * // Constant form
    * .given('count', 42)
    * ```
    */
   given<const K extends string, V>(
     name: FreshName<Rec, K>,
     factory: (args: Rec) => V
-  ): FluentCheckGiven<FreshName<Rec, K>, V, Prettify<Rec & Record<FreshName<Rec, K>, V>>, Rec>
+  ): FluentCheckGiven<FreshName<Rec, K>, V, AddBinding<Rec, FreshName<Rec, K>, V>, Rec, Inputs>
   given<const K extends string, V>(
     name: FreshName<Rec, K>,
-    value: V
-  ): FluentCheckGiven<FreshName<Rec, K>, V, Prettify<Rec & Record<FreshName<Rec, K>, V>>, Rec>
+    value: V & FixtureValue<V>
+  ): FluentCheckGiven<FreshName<Rec, K>, V, AddBinding<Rec, FreshName<Rec, K>, V>, Rec, Inputs>
   given<const K extends string, V>(
     name: FreshName<Rec, K>, v: V | ((args: Rec) => V)
-  ): FluentCheckGiven<FreshName<Rec, K>, V, Prettify<Rec & Record<FreshName<Rec, K>, V>>, Rec> {
+  ): FluentCheckGiven<FreshName<Rec, K>, V, AddBinding<Rec, FreshName<Rec, K>, V>, Rec, Inputs> {
+    return this.appendGiven<K, V>(name, v)
+  }
+
+  protected appendGiven<const K extends string, V>(
+    name: FreshName<Rec, K>, v: V | ((args: Rec) => V)
+  ): FluentCheckGiven<FreshName<Rec, K>, V, AddBinding<Rec, FreshName<Rec, K>, V>, Rec, Inputs> {
     return v instanceof Function
       ? new FluentCheckGivenMutable(this, name, v)
       : new FluentCheckGivenConstant(this, name, v)
   }
 
-  when(f: (givens: Rec) => void): FluentCheckWhen<Rec, ParentRec> {
+  /** Bind a value directly, including a function that the property will call. */
+  givenValue<const K extends string, V>(
+    name: FreshName<Rec, K>,
+    value: V
+  ): FluentCheckGiven<FreshName<Rec, K>, V, AddBinding<Rec, FreshName<Rec, K>, V>, Rec, Inputs> {
+    return new FluentCheckGivenConstant(this, name, value)
+  }
+
+  when(f: (givens: Rec) => void): FluentCheckWhen<Rec, ParentRec, Inputs> {
     return new FluentCheckWhen(this, f)
   }
 
   forall<const K extends string, A>(
     name: FreshName<Rec, K>,
     a: Arbitrary<A>
-  ): FluentCheck<Prettify<Rec & Record<FreshName<Rec, K>, A>>, Rec> {
+  ): FluentCheck<AddBinding<Rec, FreshName<Rec, K>, A>, Rec, AddBinding<Inputs, FreshName<Rec, K>, A>> {
     return new FluentCheckUniversal(this, name, a)
   }
 
   exists<const K extends string, A>(
     name: FreshName<Rec, K>,
     a: Arbitrary<A>
-  ): FluentCheck<Prettify<Rec & Record<FreshName<Rec, K>, A>>, Rec> {
+  ): FluentCheck<AddBinding<Rec, FreshName<Rec, K>, A>, Rec, AddBinding<Inputs, FreshName<Rec, K>, A>> {
     return new FluentCheckExistential(this, name, a)
   }
 
-  then(f: (arg: Rec) => boolean): FluentCheckAssert<Rec, ParentRec> {
+  then(f: (arg: Rec) => boolean): FluentCheckAssert<Rec, ParentRec, Inputs> {
     return new FluentCheckAssert(this, f)
   }
 
@@ -137,7 +156,10 @@ export class FluentCheck<
    *   .check()
    * ```
    */
-  classify(predicate: (args: Rec) => boolean, classificationLabel: string): FluentCheckClassify<Rec, ParentRec> {
+  classify(
+    predicate: (args: ClassificationInputs<Rec, Inputs>) => boolean,
+    classificationLabel: string
+  ): FluentCheckClassify<Rec, ParentRec, Inputs> {
     return new FluentCheckClassify(this, predicate, classificationLabel)
   }
 
@@ -157,7 +179,7 @@ export class FluentCheck<
    *   .check()
    * ```
    */
-  label(fn: (args: Rec) => string): FluentCheckLabel<Rec, ParentRec> {
+  label(fn: (args: ClassificationInputs<Rec, Inputs>) => string): FluentCheckLabel<Rec, ParentRec, Inputs> {
     return new FluentCheckLabel(this, fn)
   }
 
@@ -177,7 +199,7 @@ export class FluentCheck<
    *   .check()
    * ```
    */
-  collect(fn: (args: Rec) => string | number): FluentCheckCollect<Rec, ParentRec> {
+  collect(fn: (args: ClassificationInputs<Rec, Inputs>) => string | number): FluentCheckCollect<Rec, ParentRec, Inputs> {
     return new FluentCheckCollect(this, fn)
   }
 
@@ -203,9 +225,9 @@ export class FluentCheck<
    */
   cover(
     percentage: number,
-    predicate: (args: Rec) => boolean,
+    predicate: (args: ClassificationInputs<Rec, Inputs>) => boolean,
     label: string
-  ): FluentCheckCover<Rec, ParentRec> {
+  ): FluentCheckCover<Rec, ParentRec, Inputs> {
     if (percentage < 0 || percentage > 100) {
       throw new Error(`Coverage percentage must be between 0 and 100, got ${percentage}`)
     }
@@ -235,8 +257,8 @@ export class FluentCheck<
   coverTable(
     name: string,
     categories: Record<string, number>,
-    getCategory: (args: Rec) => string
-  ): FluentCheckCoverTable<Rec, ParentRec> {
+    getCategory: (args: ClassificationInputs<Rec, Inputs>) => string
+  ): FluentCheckCoverTable<Rec, ParentRec, Inputs> {
     // Validate category percentages
     for (const [category, percentage] of Object.entries(categories)) {
       if (percentage < 0 || percentage > 100) {
@@ -249,11 +271,11 @@ export class FluentCheck<
   withGenerator(
     generator: (seed: number) => () => number,
     seed?: number
-  ): FluentCheckGenerator<Rec, ParentRec> {
+  ): FluentCheckGenerator<Rec, ParentRec, Inputs> {
     return new FluentCheckGenerator(this, generator, seed)
   }
 
-  protected pathFromRoot(): FluentCheck<any, any>[] {
+  protected pathFromRoot(): FluentCheck<any, any, any>[] {
     return this.parent !== undefined ? [...this.parent.pathFromRoot(), this] : [this]
   }
 
@@ -301,10 +323,16 @@ export class FluentCheck<
     return createScenario(nodes)
   }
 
-  check(options?: CheckOptions): FluentResult<Rec> {
+  check(options?: CheckOptions): FluentResult<Rec, Inputs> {
     const scenario = this.buildScenario()
     const executionConfig = this.#resolveExecutionConfig(this.pathFromRoot())
-    return runCheck(scenario, executionConfig, options)
+    return runCheck<Rec, Inputs>(scenario, executionConfig, options)
+  }
+
+  /** Re-evaluate the saved assignment or restricted branch in exact mode. */
+  replay(evidence: FluentReplayEvidence<Inputs>, options?: ReplayOptions): FluentResult<Rec, Inputs> {
+    const config = this.#resolveExecutionConfig(this.pathFromRoot())
+    return runReplay(this.buildScenario(), config, evidence, options)
   }
 
   /**
@@ -327,7 +355,7 @@ export class FluentCheck<
    * console.log(result.statistics.confidence)       // approximately 0.6323
    * ```
    */
-  checkWithConfidence(level: number, options?: CheckOptions): FluentResult<Rec> {
+  checkWithConfidence(level: number, options?: CheckOptions): FluentResult<Rec, Inputs> {
     if (!(level > 0 && level < 1)) {
       throw new Error(`Confidence level must be between 0 and 1, got ${level}`)
     }
@@ -350,7 +378,7 @@ export class FluentCheck<
       strategyFactory: factory
     }
 
-    return runCheck(scenario, executionConfig, options)
+    return runCheck<Rec, Inputs>(scenario, executionConfig, options)
   }
 
   /**
@@ -378,11 +406,11 @@ export class FluentCheck<
    * }
    * ```
    */
-  checkCoverage(options?: { confidence?: number }): FluentResult<Rec> {
+  checkCoverage(options?: { confidence?: number }): FluentResult<Rec, Inputs> {
     const scenario = this.buildScenario()
     const config = this.#resolveExecutionConfig(this.pathFromRoot())
     const coverage = scenario.nodes.some(node => node.type === 'cover' || node.type === 'coverTable')
-    const result = runCheck(scenario, {...config, coverage})
+    const result = runCheck<Rec, Inputs>(scenario, {...config, coverage})
 
     // Verify coverage requirements
     const verification = verifyCoverage(scenario, result.statistics, options)
@@ -405,8 +433,10 @@ export class FluentCheck<
       throw new Error(`Coverage requirements not satisfied:\n${unsatisfiedList}`)
     }
 
-    return new FluentResult<Rec>(
-      result.satisfiable, result.example, updatedStatistics, result.seed, result.skipped, result.outcome, result.reason
+    const evidence = result.evidence
+    return new FluentResult<Rec, Inputs>(
+      result.satisfiable, result.example, updatedStatistics, result.seed, result.skipped, result.outcome, result.reason,
+      evidence.kind === 'exhausted' ? evidence.detail : undefined
     )
   }
 
@@ -418,7 +448,7 @@ export class FluentCheck<
     return Object.fromEntries(entries)
   }
 
-  #resolveExecutionConfig(path: FluentCheck<any, any>[]): ExecutionConfig {
+  #resolveExecutionConfig(path: FluentCheck<any, any, any>[]): ExecutionConfig {
     const config: ExecutionConfig = {}
 
     for (const node of path) {
@@ -435,10 +465,10 @@ export class FluentCheck<
   }
 }
 
-class FluentCheckWhen<Rec extends ParentRec, ParentRec extends {}>
-  extends FluentCheck<Rec, ParentRec> {
+class FluentCheckWhen<Rec extends ParentRec, ParentRec extends {}, Inputs extends {}>
+  extends FluentCheck<Rec, ParentRec, Inputs> {
   constructor(
-    protected override readonly parent: FluentCheck<ParentRec, any>,
+    protected override readonly parent: FluentCheck<ParentRec, any, any>,
     public readonly f: (givens: Rec) => void) {
 
     super(parent)
@@ -458,11 +488,12 @@ abstract class FluentCheckGiven<
   K extends string,
   V,
   Rec extends ParentRec & Record<K, V>,
-  ParentRec extends {}
-> extends FluentCheck<Rec, ParentRec> {
+  ParentRec extends {},
+  Inputs extends {}
+> extends FluentCheck<Rec, ParentRec, Inputs> {
 
   constructor(
-    protected override readonly parent: FluentCheck<ParentRec, any>,
+    protected override readonly parent: FluentCheck<ParentRec, any, any>,
     public readonly name: K) {
 
     super(parent)
@@ -478,13 +509,13 @@ abstract class FluentCheckGiven<
   and<const K extends string, V>(
     name: FreshName<Rec, K>,
     factory: (args: Rec) => V
-  ): FluentCheckGiven<FreshName<Rec, K>, V, Prettify<Rec & Record<FreshName<Rec, K>, V>>, Rec>
+  ): FluentCheckGiven<FreshName<Rec, K>, V, AddBinding<Rec, FreshName<Rec, K>, V>, Rec, Inputs>
   and<const K extends string, V>(
     name: FreshName<Rec, K>,
-    value: V
-  ): FluentCheckGiven<FreshName<Rec, K>, V, Prettify<Rec & Record<FreshName<Rec, K>, V>>, Rec>
+    value: V & FixtureValue<V>
+  ): FluentCheckGiven<FreshName<Rec, K>, V, AddBinding<Rec, FreshName<Rec, K>, V>, Rec, Inputs>
   and<const K extends string, V>(name: FreshName<Rec, K>, f: V | ((args: Rec) => V)) {
-    return super.given(name, f)
+    return this.appendGiven<K, V>(name, f)
   }
 }
 
@@ -492,11 +523,12 @@ class FluentCheckGivenMutable<
   K extends string,
   V,
   Rec extends ParentRec & Record<K, V>,
-  ParentRec extends {}
-> extends FluentCheckGiven<K, V, Rec, ParentRec> {
+  ParentRec extends {},
+  Inputs extends {}
+> extends FluentCheckGiven<K, V, Rec, ParentRec, Inputs> {
 
   constructor(
-    protected override readonly parent: FluentCheck<ParentRec, any>,
+    protected override readonly parent: FluentCheck<ParentRec, any, any>,
     public override readonly name: K,
     public readonly factory: (args: ParentRec) => V) {
 
@@ -517,11 +549,12 @@ class FluentCheckGivenConstant<
   K extends string,
   V,
   Rec extends ParentRec & Record<K, V>,
-  ParentRec extends {}
-> extends FluentCheckGiven<K, V, Rec, ParentRec> {
+  ParentRec extends {},
+  Inputs extends {}
+> extends FluentCheckGiven<K, V, Rec, ParentRec, Inputs> {
 
   constructor(
-    protected override readonly parent: FluentCheck<ParentRec, any>,
+    protected override readonly parent: FluentCheck<ParentRec, any, any>,
     public override readonly name: K,
     public readonly value: V) {
 
@@ -542,11 +575,12 @@ abstract class FluentCheckQuantifier<
   K extends string,
   A,
   Rec extends ParentRec & Record<K, A>,
-  ParentRec extends {}
-> extends FluentCheck<Rec, ParentRec> {
+  ParentRec extends {},
+  Inputs extends {}
+> extends FluentCheck<Rec, ParentRec, Inputs> {
 
   constructor(
-    protected override readonly parent: FluentCheck<ParentRec, any>,
+    protected override readonly parent: FluentCheck<ParentRec, any, any>,
     public readonly name: K,
     public readonly a: Arbitrary<A>) {
 
@@ -560,8 +594,9 @@ class FluentCheckUniversal<
   K extends string,
   A,
   Rec extends ParentRec & Record<K, A>,
-  ParentRec extends {}
-> extends FluentCheckQuantifier<K, A, Rec, ParentRec> {
+  ParentRec extends {},
+  Inputs extends {}
+> extends FluentCheckQuantifier<K, A, Rec, ParentRec, Inputs> {
   breakValue = false
 
   protected override toScenarioNode(): ForallNode<A> {
@@ -577,8 +612,9 @@ class FluentCheckExistential<
   K extends string,
   A,
   Rec extends ParentRec & Record<K, A>,
-  ParentRec extends {}
-> extends FluentCheckQuantifier<K, A, Rec, ParentRec> {
+  ParentRec extends {},
+  Inputs extends {}
+> extends FluentCheckQuantifier<K, A, Rec, ParentRec, Inputs> {
   breakValue = true
 
   protected override toScenarioNode(): ExistsNode<A> {
@@ -590,10 +626,10 @@ class FluentCheckExistential<
   }
 }
 
-class FluentCheckAssert<Rec extends ParentRec, ParentRec extends {}>
-  extends FluentCheck<Rec, ParentRec> {
+class FluentCheckAssert<Rec extends ParentRec, ParentRec extends {}, Inputs extends {}>
+  extends FluentCheck<Rec, ParentRec, Inputs> {
   constructor(
-    protected override readonly parent: FluentCheck<ParentRec, any>,
+    protected override readonly parent: FluentCheck<ParentRec, any, any>,
     public readonly assertion: (args: Rec) => boolean) {
 
     super(parent)
@@ -611,10 +647,10 @@ class FluentCheckAssert<Rec extends ParentRec, ParentRec extends {}>
   }
 }
 
-class FluentCheckGenerator<Rec extends ParentRec, ParentRec extends {}>
-  extends FluentCheck<Rec, ParentRec> {
+class FluentCheckGenerator<Rec extends ParentRec, ParentRec extends {}, Inputs extends {}>
+  extends FluentCheck<Rec, ParentRec, Inputs> {
   constructor(
-    protected override readonly parent: FluentCheck<ParentRec, any>,
+    protected override readonly parent: FluentCheck<ParentRec, any, any>,
     readonly rngBuilder: (seed: number) => () => number,
     readonly seed?: number
   ) {
@@ -622,11 +658,11 @@ class FluentCheckGenerator<Rec extends ParentRec, ParentRec extends {}>
   }
 }
 
-class FluentCheckClassify<Rec extends ParentRec, ParentRec extends {}>
-  extends FluentCheck<Rec, ParentRec> {
+class FluentCheckClassify<Rec extends ParentRec, ParentRec extends {}, Inputs extends {}>
+  extends FluentCheck<Rec, ParentRec, Inputs> {
   constructor(
-    protected override readonly parent: FluentCheck<ParentRec, any>,
-    public readonly predicate: (args: Rec) => boolean,
+    protected override readonly parent: FluentCheck<ParentRec, any, any>,
+    public readonly predicate: (args: ClassificationInputs<Rec, Inputs>) => boolean,
     public readonly classificationLabel: string
   ) {
     super(parent)
@@ -641,11 +677,11 @@ class FluentCheckClassify<Rec extends ParentRec, ParentRec extends {}>
   }
 }
 
-class FluentCheckLabel<Rec extends ParentRec, ParentRec extends {}>
-  extends FluentCheck<Rec, ParentRec> {
+class FluentCheckLabel<Rec extends ParentRec, ParentRec extends {}, Inputs extends {}>
+  extends FluentCheck<Rec, ParentRec, Inputs> {
   constructor(
-    protected override readonly parent: FluentCheck<ParentRec, any>,
-    public readonly fn: (args: Rec) => string
+    protected override readonly parent: FluentCheck<ParentRec, any, any>,
+    public readonly fn: (args: ClassificationInputs<Rec, Inputs>) => string
   ) {
     super(parent)
   }
@@ -658,11 +694,11 @@ class FluentCheckLabel<Rec extends ParentRec, ParentRec extends {}>
   }
 }
 
-class FluentCheckCollect<Rec extends ParentRec, ParentRec extends {}>
-  extends FluentCheck<Rec, ParentRec> {
+class FluentCheckCollect<Rec extends ParentRec, ParentRec extends {}, Inputs extends {}>
+  extends FluentCheck<Rec, ParentRec, Inputs> {
   constructor(
-    protected override readonly parent: FluentCheck<ParentRec, any>,
-    public readonly fn: (args: Rec) => string | number
+    protected override readonly parent: FluentCheck<ParentRec, any, any>,
+    public readonly fn: (args: ClassificationInputs<Rec, Inputs>) => string | number
   ) {
     super(parent)
   }
@@ -675,11 +711,11 @@ class FluentCheckCollect<Rec extends ParentRec, ParentRec extends {}>
   }
 }
 
-class FluentCheckCover<Rec extends ParentRec, ParentRec extends {}>
-  extends FluentCheck<Rec, ParentRec> {
+class FluentCheckCover<Rec extends ParentRec, ParentRec extends {}, Inputs extends {}>
+  extends FluentCheck<Rec, ParentRec, Inputs> {
   constructor(
-    protected override readonly parent: FluentCheck<ParentRec, any>,
-    public readonly predicate: (args: Rec) => boolean,
+    protected override readonly parent: FluentCheck<ParentRec, any, any>,
+    public readonly predicate: (args: ClassificationInputs<Rec, Inputs>) => boolean,
     public readonly coverLabel: string,
     public readonly requiredPercentage: number
   ) {
@@ -696,13 +732,13 @@ class FluentCheckCover<Rec extends ParentRec, ParentRec extends {}>
   }
 }
 
-class FluentCheckCoverTable<Rec extends ParentRec, ParentRec extends {}>
-  extends FluentCheck<Rec, ParentRec> {
+class FluentCheckCoverTable<Rec extends ParentRec, ParentRec extends {}, Inputs extends {}>
+  extends FluentCheck<Rec, ParentRec, Inputs> {
   constructor(
-    protected override readonly parent: FluentCheck<ParentRec, any>,
+    protected override readonly parent: FluentCheck<ParentRec, any, any>,
     public readonly name: string,
     public readonly categories: Record<string, number>,
-    public readonly getCategory: (args: Rec) => string
+    public readonly getCategory: (args: ClassificationInputs<Rec, Inputs>) => string
   ) {
     super(parent)
   }

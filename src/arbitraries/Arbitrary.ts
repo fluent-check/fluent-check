@@ -336,6 +336,8 @@ export abstract class Arbitrary<A> {
    * Filters the generated values to only include those that satisfy the predicate.
    * Values that don't pass the filter will be rejected and regenerated.
    */
+  filter<B extends A>(f: (a: A) => a is B): Arbitrary<B>
+  filter(f: (a: A) => boolean): Arbitrary<A>
   filter(f: (a: A) => boolean): Arbitrary<A> { return new FilteredArbitrary(this, f) }
 
   /**
@@ -350,6 +352,8 @@ export abstract class Arbitrary<A> {
    * fc.integer().filter(x => x > 0)    // equivalent
    * ```
    */
+  suchThat<B extends A>(f: (a: A) => a is B): Arbitrary<B>
+  suchThat(f: (a: A) => boolean): Arbitrary<A>
   suchThat(f: (a: A) => boolean): Arbitrary<A> { return this.filter(f) }
 
   chain<B>(f: (a: A) => Arbitrary<B>): Arbitrary<B> { return new ChainedArbitrary(this, f) }

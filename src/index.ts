@@ -1,12 +1,20 @@
 import {FluentCheck} from './FluentCheck.js'
 import {FluentStrategyFactory} from './strategies/FluentStrategyFactory.js'
 export {expect, FluentReporter, type FormatStatisticsOptions} from './FluentReporter.js'
-export {FluentResult, type FluentOutcome, type FluentResultReason} from './FluentResult.js'
+export {
+  FluentResult,
+  type FluentOutcome,
+  type FluentResultReason,
+  type FluentEvidence,
+  type FluentReplayEvidence,
+  type FluentExhaustionReason,
+  type FluentExhaustionDetail
+} from './FluentResult.js'
 export {PreconditionFailure, pre} from './check/preconditions.js'
 export {event, target} from './statisticsEvents.js'
-export {type ProgressInfo, type CheckOptions} from './check/CheckOptions.js'
+export {type ProgressInfo, type CheckOptions, type ReplayOptions} from './check/CheckOptions.js'
 export {prop} from './FluentProperty.js'
-export type {FluentProperty} from './FluentProperty.js'
+export type {FluentProperty, PropExample} from './FluentProperty.js'
 export {strategies} from './strategies/presets.js'
 export {props} from './props.js'
 export {templates} from './templates.js'

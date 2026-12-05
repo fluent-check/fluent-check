@@ -1,5 +1,5 @@
 import type {StatisticsAggregationInput} from '../statisticsAggregator.js'
-import type {FluentResultReason} from '../FluentResult.js'
+import type {FluentExhaustionDetail, FluentResultReason} from '../FluentResult.js'
 
 /**
  * Outcome of check() after exploration and optional shrinking.
@@ -36,6 +36,7 @@ export interface ExistsPassOutcome<Rec extends {}> extends BaseOutcome<Rec> {
 
 export interface ExhaustedOutcome<Rec extends {}> extends BaseOutcome<Rec> {
   readonly kind: 'exhausted'
+  readonly detail?: FluentExhaustionDetail
   // satisfiable depends on hasExistential
 }
 

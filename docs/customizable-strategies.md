@@ -63,6 +63,8 @@ result.assertExample({capacity: 3})
 
 Exact outcomes include `proven-pass` and `proven-fail`. When a single complete assignment supplies the evidence, the result can be a `witness` or `counterexample`. A mixed proof can report the leading existential bindings that witness success or the universal bindings that refute the property. A budget limit, unsupported domain, or decisive skipped tests yield `exhausted` with a `reason`. Use a stable property and stable arbitrary domains for replay.
 
+Read `result.evidence` to distinguish partial proof bindings from a concrete assignment. Use `scenario.replay(evidence)` to recheck the deciding branch. [Exact replay and budget](reporting.md#replaying-a-quantified-result)
+
 ## Preset Strategies
 
 `fc.strategies` provides ready-made factories:

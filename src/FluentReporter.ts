@@ -28,8 +28,9 @@ export class FluentReporter extends Error {
     this.name = 'Property not satisfiable'
 
     const msg: string[] = []
-    if (result.completion === 'exhausted') {
-      msg.push(`\n\n${describeExhaustion(result)}`)
+    const evidence = result.evidence
+    if (evidence.kind === 'exhausted') {
+      msg.push(`\n\n${describeExhaustion(result, evidence.detail)}`)
     } else if (result.outcome === 'proven-fail') {
       msg.push('\n\nThe finite-domain search proved the property false.')
       if (Object.keys(result.example).length > 0) {
@@ -42,6 +43,9 @@ export class FluentReporter extends Error {
 
     if (result.seed !== undefined) {
       msg.push(`\nSeed: ${result.seed} (use .check({seed: ${result.seed}}) to reproduce)`)
+    }
+    if (evidence.kind === 'proven-fail' || evidence.kind === 'counterexample') {
+      msg.push('Use .replay() with the saved evidence to recheck these inputs.')
     }
 
     msg.push('')

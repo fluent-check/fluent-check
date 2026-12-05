@@ -1,11 +1,12 @@
 import type {Scenario, GivenNode, WhenNode, ThenNode} from '../Scenario.js'
 import {withFilteredSampling} from '../arbitraries/FilteredArbitrary.js'
 import {createExecutableScenario} from '../ExecutableScenario.js'
-import type {CheckOptions, ProgressInfo} from './CheckOptions.js'
+import type {CheckOptions, ProgressInfo, ReplayOptions} from './CheckOptions.js'
 import type {CheckExecutionContext, CheckOutcome} from './index.js'
 import {FluentStrategyFactory} from '../strategies/FluentStrategyFactory.js'
 import type {BoundTestCase, ExplorationBudget, ExplorationResult} from '../strategies/Explorer.js'
-import {FluentResult} from '../FluentResult.js'
+import {FluentResult, type FluentReplayEvidence} from '../FluentResult.js'
+import {fixReplayBindings} from './fixReplayBindings.js'
 import {Verbosity, StatisticsContext as StatisticsContextClass} from '../statistics.js'
 import {DefaultStatisticsAggregator} from '../statisticsAggregator.js'
 import {createProgressReporter, createResultReporter, createExecutionLogger} from '../reportingConfig.js'
@@ -320,6 +321,7 @@ function resolveExhaustedOutcome<Rec extends {}>(
     satisfiable,
     reason: explorationResult.reason ?? (context.scenario.hasExistential ? 'no-witness'
       : explorationResult.testsRun === explorationResult.skipped ? 'no-valid-tests' : 'budget-exhausted'),
+    ...(explorationResult.detail !== undefined && {detail: explorationResult.detail}),
     example: {} as Rec,
     statisticsInput: buildStatisticsInput({
       explorationResult,
@@ -386,19 +388,20 @@ function resolveFailedOutcome<Rec extends {}>(
 /**
  * Build final FluentResult from the resolved outcome.
  */
-export function buildResult<Rec extends {}>(
+export function buildResult<Rec extends {}, Inputs extends {} = Partial<Rec>>(
   context: CheckExecutionContext<Rec>,
   outcome: CheckOutcome<Rec>
-): FluentResult<Rec> {
+): FluentResult<Rec, Inputs> {
   const statistics = context.statisticsAggregator.aggregate(outcome.statisticsInput)
-  return new FluentResult<Rec>(
+  return new FluentResult<Rec, Inputs>(
     outcome.satisfiable,
     outcome.example,
     statistics,
     context.randomGenerator.seed,
     outcome.statisticsInput.skipped,
     outcome.kind,
-    outcome.reason
+    outcome.reason,
+    outcome.kind === 'exhausted' ? outcome.detail : undefined
   )
 }
 
@@ -457,11 +460,11 @@ export function buildPropertyFunction<Rec extends {}>(scenario: Scenario<Rec>): 
  * Run a complete check execution.
  * This is the main orchestration function that coordinates all phases.
  */
-export function runCheck<Rec extends {}>(
+export function runCheck<Rec extends {}, Inputs extends {} = Partial<Rec>>(
   scenario: Scenario<Rec>,
   executionConfig: ExecutionConfig,
   options?: CheckOptions
-): FluentResult<Rec> {
+): FluentResult<Rec, Inputs> {
   const patternRecognition = executionConfig.strategyFactory?.configuration.patternShrinking ?? false
   return withFilteredSampling(patternRecognition, () => {
     const context = prepareCheckExecution(scenario, executionConfig, options)
@@ -470,9 +473,30 @@ export function runCheck<Rec extends {}>(
     emitFinalProgress(context, exploration.explorationResult)
 
     const outcome = resolveOutcome(context, exploration)
-    const result = buildResult(context, outcome)
+    const result = buildResult<Rec, Inputs>(context, outcome)
 
     context.resultReporter.onComplete(result)
     return result
   })
+}
+
+/** Run a new exact check over the saved assignment or quantified branch. */
+export function runReplay<Rec extends {}, Inputs extends {}>(
+  scenario: Scenario<Rec>,
+  config: ExecutionConfig,
+  evidence: FluentReplayEvidence<Inputs>,
+  options?: ReplayOptions
+): FluentResult<Rec, Inputs> {
+  const limit = options?.maxTests
+  if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 0)) {
+    throw new RangeError('Replay maxTests must be a non-negative safe integer')
+  }
+  const branch = fixReplayBindings(scenario, evidence)
+  const factory = config.strategyFactory?.clone() ?? new FluentStrategyFactory()
+  factory.withExhaustive().withoutShrinking()
+  if (limit !== undefined) {
+    factory.withSampleSize(limit)
+    if (limit > 0) factory.withMaxIterations(limit)
+  }
+  return runCheck<Rec, Inputs>(branch, {...config, strategyFactory: factory}, options)
 }

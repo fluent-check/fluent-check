@@ -2,21 +2,50 @@ import equal from 'fast-deep-equal'
 import type {FluentStatistics} from './statistics.js'
 
 export type FluentOutcome = 'sampled-pass' | 'witness' | 'counterexample' | 'exhausted' | 'proven-pass' | 'proven-fail'
-export type FluentResultReason = 'counterexample' | 'budget-exhausted' | 'no-witness' | 'no-valid-tests'
+export type FluentExhaustionReason = 'budget-exhausted' | 'no-witness' | 'no-valid-tests'
   | 'discarded-tests' | 'non-enumerable-domain'
+export type FluentResultReason = 'counterexample' | FluentExhaustionReason
 
-export function describeExhaustion(result: Pick<FluentResult, 'reason' | 'statistics' | 'skipped'>): string {
+export type FluentExhaustionDetail =
+  | {readonly kind: 'unsupported-binding'; readonly name: string}
+  | {readonly kind: 'limit'; readonly resource: 'predicate-evaluations' | 'binding-visits' | 'time'; readonly maximum: number}
+
+/** Evidence that can be checked again with its saved quantified inputs fixed. */
+export type FluentReplayEvidence<Inputs extends {}> =
+  | {readonly kind: 'counterexample'; readonly bindings: Readonly<Inputs>}
+  | {readonly kind: 'proven-pass'; readonly bindings: Readonly<Partial<Inputs>>}
+  | {readonly kind: 'proven-fail'; readonly bindings: Readonly<Partial<Inputs>>}
+
+export type FluentEvidence<Inputs extends {}> =
+  | FluentReplayEvidence<Inputs>
+  | {readonly kind: 'sampled-pass'}
+  | {readonly kind: 'witness'; readonly bindings: Readonly<Partial<Inputs>>}
+  | {readonly kind: 'exhausted'; readonly reason: FluentExhaustionReason; readonly detail?: FluentExhaustionDetail}
+
+export function describeExhaustion(
+  result: Pick<FluentResult, 'reason' | 'statistics' | 'skipped'>,
+  detail?: FluentExhaustionDetail
+): string {
   const context = ` (${result.statistics.testsRun} tests, ${result.skipped} skipped)`
   switch (result.reason) {
     case 'no-witness': return `Search exhausted without finding a witness${context}`
     case 'no-valid-tests': return `Search exhausted without evaluating a valid test case${context}`
     case 'discarded-tests': return `Discarded cases prevented an exact decision${context}`
-    case 'non-enumerable-domain': return `Exact search requires a finite enumeration for every binding${context}`
-    default: return `Search budget exhausted${context}`
+    case 'non-enumerable-domain': {
+      const binding = detail?.kind === 'unsupported-binding' ? ` (binding ${JSON.stringify(detail.name)})` : ''
+      return `Exact search requires a finite enumeration for every binding${binding}${context}`
+    }
+    default: {
+      const limit = detail?.kind === 'limit' ? ` at the ${detail.resource} limit of ${detail.maximum}` : ''
+      return `Search budget exhausted${limit}${context}`
+    }
   }
 }
 
-export class FluentResult<Rec extends {} = {}> {
+export class FluentResult<Rec extends {} = {}, Inputs extends {} = Partial<Rec>> {
+  readonly #bindings: Readonly<Partial<Inputs>> | undefined
+  readonly #exhaustionDetail: FluentExhaustionDetail | undefined
+
   constructor(
     public readonly satisfiable = false,
     public example: Rec = {} as Rec,
@@ -24,7 +53,33 @@ export class FluentResult<Rec extends {} = {}> {
     public readonly seed?: number,
     public skipped = 0,
     public readonly outcome: FluentOutcome = satisfiable ? 'sampled-pass' : 'counterexample',
-    public readonly reason?: FluentResultReason) { }
+    public readonly reason?: FluentResultReason,
+    exhaustionDetail?: FluentExhaustionDetail) {
+    this.#bindings = outcome === 'sampled-pass' || outcome === 'exhausted'
+      ? undefined
+      : Object.freeze({...example})
+    this.#exhaustionDetail = exhaustionDetail
+  }
+
+  /** Inspect a result without treating a proof prefix or an empty example as a full assignment. */
+  get evidence(): FluentEvidence<Inputs> {
+    const kind = this.outcome
+    switch (kind) {
+      case 'sampled-pass':
+        return {kind}
+      case 'exhausted': {
+        const reason = this.reason === undefined || this.reason === 'counterexample' ? 'budget-exhausted' : this.reason
+        return {kind, reason, ...(this.#exhaustionDetail !== undefined && {detail: this.#exhaustionDetail})}
+      }
+      case 'counterexample':
+        // The explorer retains all quantified values from the failing evaluation.
+        return {kind, bindings: this.#bindings as Readonly<Inputs>}
+      case 'witness':
+      case 'proven-pass':
+      case 'proven-fail':
+        return {kind, bindings: this.#bindings as Readonly<Partial<Inputs>>}
+    }
+  }
 
   get completion(): 'complete' | 'exhausted' {
     return this.outcome === 'exhausted' ? 'exhausted' : 'complete'
@@ -35,7 +90,7 @@ export class FluentResult<Rec extends {} = {}> {
     if (this.outcome === 'exhausted') {
       const prefix = message !== undefined && message !== '' ? `${message}: ` : ''
       const seedStr = this.seed !== undefined ? ` (seed: ${this.seed})` : ''
-      throw new Error(`${prefix}${describeExhaustion(this)}${seedStr}`)
+      throw new Error(`${prefix}${describeExhaustion(this, this.#exhaustionDetail)}${seedStr}`)
     }
   }
 

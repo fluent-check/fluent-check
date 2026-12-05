@@ -1,6 +1,6 @@
 # Fluent, Type-Safe API
 
-FluentCheck models property tests as readable chains that stay fully type-safe from start to finish. Every step extends the scenario context, so your assertions always see the right names and types.
+FluentCheck infers named inputs from your generators and derived values from your setup. Each property callback sees the types of the bindings that have been declared.
 
 ```typescript
 import * as fc from 'fluent-check'
@@ -8,11 +8,10 @@ import * as fc from 'fluent-check'
 fc.scenario()
   .forall('user', fc.record({ id: fc.integer(), name: fc.string(1, 20) }))
   .given('normalized', ({user}) => ({ ...user, name: user.name.trim().toLowerCase() }))
+  .classify(({user}) => user.name.trim() === '', 'empty name')
   .when(({normalized}) => save(normalized)) // side effects allowed
-  .classify(({normalized}) => normalized.name === '', 'empty name')
-  .cover(5, ({normalized}) => normalized.name.length < 3, 'short names')
   .then(({normalized}) => fetch(normalized.id).name === normalized.name)
-  .checkCoverage()
+  .check()
   .assertSatisfiable()
 ```
 
@@ -21,31 +20,31 @@ fc.scenario()
 The generic parameters on `FluentCheck` accumulate the scenario context:
 
 1. `forall` / `exists` add named arbitraries (e.g., `user: { id: number; name: string }`)
-2. `given` augments the context with derived values (factory or constant)
-3. `when` executes side effects but does not change the context type
+2. `given` adds the return value of a factory or a constant fixture. Use `givenValue` to bind a callable directly.
+3. `when` uses the current context to run setup effects
 4. `then` receives the full record and must return a boolean
-5. There is no scenario-level `.map(...)`. To “transform the context”, add derived values with `given(...)`.
 
-TypeScript infers the combined record, so the `then` callback above is typed as:
+TypeScript infers the combined record for the `then` callback.
 ```ts
-({ user: { id: number; name: string }, normalized: { id: number; name: string } }) => boolean
+(context: { user: { id: number; name: string }, normalized: { id: number; name: string } }) => boolean
 ```
 
-Freshness is enforced: reusing an existing name (e.g., a second `forall('user', ...)`) produces a type error.
+Reusing a literal name such as `user` produces a type error. A generator's `filter` or `suchThat` carries a type predicate through to the property callbacks. [Chained type inference](chained-type-inference.md)
 
 ## Core Operations
 
 - `fc.scenario()` – create a fluent scenario builder
-- `fc.prop()` – shorthand for simple universal properties (one or more arbitraries)
+- `fc.prop(...arbitraries, predicate)` – infer positional arguments for a universal property and run it with `check(options?)`
 - `config(strategyFactory)` – attach a `FluentStrategyFactory` (sample size, shrinking, verbosity, RNG, detailed stats)
 - `withGenerator(builder, seed?)` – override the RNG used for sampling
 - `check(options?)` – run the scenario and return `FluentResult`
+- `replay(evidence, options?)` – evaluate a saved quantified branch or assignment
 - `checkWithConfidence(level, options?)` – run with confidence-based early termination and return `FluentResult`
 - `checkCoverage({ confidence? })` – run, verify all `cover`/`coverTable` targets, and throw on failure
 
 ## Classification and Coverage
 
-Classification is built into the fluent chain:
+Classification and coverage callbacks read quantified inputs. They run before setup and count discarded cases too. Compute a category directly from its input or map the generator to include the field you need.
 
 - `classify(predicate, label)` – count a label when the predicate is true
 - `label(fn)` – derive one label string per test
@@ -64,6 +63,8 @@ Label counts and coverage verification results are part of `FluentResult.statist
 - `assertExample(expected, message?)` for partial matches
 
 Every result includes the seed used, classification/coverage stats, and optional detailed statistics when `withDetailedStatistics()` is enabled on the strategy.
+
+Use `result.evidence.kind` to distinguish complete counterexamples, partial quantified proofs, and exhausted searches. Pass replayable evidence to the original scenario or shorthand property to recheck the branch. [Result and replay contract](reporting.md#replaying-a-quantified-result)
 
 ## Building Scenarios Explicitly
 

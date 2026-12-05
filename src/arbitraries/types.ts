@@ -51,7 +51,9 @@ export interface ExactSizeArbitrary<A> extends ArbitraryBase<A> {
       {canGenerate: (pick: FluentPick<NoInfer<B>>) => boolean}
     >
   ): ExactSizeArbitrary<B>
+  filter<B extends A>(f: (a: A) => a is B): EstimatedSizeArbitrary<B>
   filter(f: (a: A) => boolean): EstimatedSizeArbitrary<A>
+  suchThat<B extends A>(f: (a: A) => a is B): EstimatedSizeArbitrary<B>
   suchThat(f: (a: A) => boolean): EstimatedSizeArbitrary<A>
 }
 
@@ -72,7 +74,9 @@ export interface EstimatedSizeArbitrary<A> extends ArbitraryBase<A> {
       {canGenerate: (pick: FluentPick<NoInfer<B>>) => boolean}
     >
   ): EstimatedSizeArbitrary<B>
+  filter<B extends A>(f: (a: A) => a is B): EstimatedSizeArbitrary<B>
   filter(f: (a: A) => boolean): EstimatedSizeArbitrary<A>
+  suchThat<B extends A>(f: (a: A) => a is B): EstimatedSizeArbitrary<B>
   suchThat(f: (a: A) => boolean): EstimatedSizeArbitrary<A>
 }
 

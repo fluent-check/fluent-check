@@ -68,3 +68,8 @@ export interface CheckOptions {
    */
   seed?: number
 }
+
+export interface ReplayOptions extends CheckOptions {
+  /** Override the replay's predicate-evaluation limit. */
+  maxTests?: number
+}

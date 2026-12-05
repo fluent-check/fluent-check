@@ -1,5 +1,6 @@
 import type {FluentPick} from '../../arbitraries/index.js'
 import type {ExecutableScenario} from '../../ExecutableScenario.js'
+import type {FluentExhaustionDetail} from '../../FluentResult.js'
 import type {QuantifierNode, Scenario} from '../../Scenario.js'
 import type {StatisticsContext} from '../../statistics.js'
 import type {Sampler} from '../Sampler.js'
@@ -30,7 +31,10 @@ export class ExhaustiveExplorer<Rec extends {}> extends NestedLoopExplorer<Rec> 
     for (const binding of bindings) {
       const values = binding.arbitrary.enumerate()
       if (values === undefined) {
-        return finish({...ctx.results.exhausted(), reason: 'non-enumerable-domain'})
+        return finish({
+          ...ctx.results.exhausted(), reason: 'non-enumerable-domain',
+          detail: {kind: 'unsupported-binding', name: binding.name}
+        })
       }
       domains.push({binding, values})
     }
@@ -44,15 +48,20 @@ export class ExhaustiveExplorer<Rec extends {}> extends NestedLoopExplorer<Rec> 
       Object.defineProperty(picks, '__proto__', {value: undefined, enumerable: true, writable: true})
     }
     const testCase = picks as BoundTestCase<Rec>
-    const timedOut = () => budget.maxTime !== undefined && Date.now() - ctx.state.startTime > budget.maxTime
+    let detail: FluentExhaustionDetail | undefined
+    const reachedLimit = (resource: 'predicate-evaluations' | 'binding-visits' | 'time', maximum: number) => {
+      ctx.state.budgetExceeded = true
+      detail = {kind: 'limit', resource, maximum}
+      return undefined
+    }
     let emptySuffix = false
 
     const visit = (index: number): boolean | undefined => {
       const domain = domains[index]
       if (domain === undefined) {
-        if (ctx.state.testsRun >= maxTests || timedOut()) {
-          ctx.state.budgetExceeded = true
-          return undefined
+        if (ctx.state.testsRun >= maxTests) return reachedLimit('predicate-evaluations', maxTests)
+        if (budget.maxTime !== undefined && Date.now() - ctx.state.startTime > budget.maxTime) {
+          return reachedLimit('time', budget.maxTime)
         }
         const result = ctx.evaluator(testCase, ctx.state)
         return result === 'skipped' ? undefined : result === 'passed'
@@ -64,9 +73,9 @@ export class ExhaustiveExplorer<Rec extends {}> extends NestedLoopExplorer<Rec> 
       let nonEmpty = false
       for (const pick of values) {
         nonEmpty = true
-        if (visits >= maxVisits || timedOut()) {
-          ctx.state.budgetExceeded = true
-          return undefined
+        if (visits >= maxVisits) return reachedLimit('binding-visits', maxVisits)
+        if (budget.maxTime !== undefined && Date.now() - ctx.state.startTime > budget.maxTime) {
+          return reachedLimit('time', budget.maxTime)
         }
         visits++
         picks[binding.name] = pick
@@ -88,7 +97,8 @@ export class ExhaustiveExplorer<Rec extends {}> extends NestedLoopExplorer<Rec> 
     if (holds === undefined) {
       return finish({
         ...ctx.results.exhausted(),
-        reason: ctx.state.budgetExceeded ? 'budget-exhausted' : 'discarded-tests'
+        reason: ctx.state.budgetExceeded ? 'budget-exhausted' : 'discarded-tests',
+        ...(detail !== undefined && {detail})
       })
     }
     if (!holds && !executable.hasExistential) return finish(ctx.results.failed(testCase))

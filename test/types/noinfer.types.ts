@@ -21,7 +21,7 @@ import {type Expect, type Equal, type Extends, type IsUnknown} from './test-util
 
 // FluentCheck<Rec, ParentRec> where both extend {}
 // We need to use a conditional type that works with the constraints
-type ExtractRec<T> = T extends FluentCheck<infer R, infer _P> ? R : never
+type ExtractRec<T> = T extends FluentCheck<infer R, infer _P, infer _I> ? R : never
 
 // ============================================================================
 // Test: given() with factory - V inferred from return type

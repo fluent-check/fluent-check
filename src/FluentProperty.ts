@@ -1,11 +1,14 @@
 import {type Arbitrary} from './arbitraries/index.js'
-import {FluentCheck, type FluentResult} from './FluentCheck.js'
+import type {FluentReplayEvidence, FluentResult} from './FluentResult.js'
 import {type FluentStrategyFactory} from './strategies/FluentStrategyFactory.js'
+import type {CheckOptions, ReplayOptions} from './check/CheckOptions.js'
+import {runCheck, runReplay, type ExecutionConfig} from './check/runCheck.js'
+import {createScenario, type ScenarioNode} from './Scenario.js'
 
-type TupleIndices<Args extends readonly unknown[]> = Exclude<keyof Args, keyof []>
+type TupleIndices<Args extends readonly unknown[]> = Extract<keyof Args, `${number}`>
 
 type PropRecord<Args extends readonly unknown[]> = {
-  [I in TupleIndices<Args> as `arg${Extract<I, number>}`]: Args[I]
+  [I in TupleIndices<Args> as `arg${I}`]: Args[I]
 }
 
 export type PropExample<Args extends readonly unknown[]> = PropRecord<Args>
@@ -14,8 +17,7 @@ type ArbitraryArgs<Arbs extends readonly Arbitrary<any>[]> = {
   [K in keyof Arbs]: Arbs[K] extends Arbitrary<infer A> ? A : never
 }
 
-type ArgName<Index extends number> = `arg${Index}`
-type ArgNames<Args extends readonly unknown[]> = ReadonlyArray<ArgName<Extract<TupleIndices<Args>, number>>>
+type ArgNames<Args extends readonly unknown[]> = ReadonlyArray<keyof PropRecord<Args> & string>
 
 /**
  * A fluent property test builder that provides a simplified API for property-based testing.
@@ -50,7 +52,13 @@ export interface FluentProperty<Args extends readonly unknown[]> {
    * }
    * ```
    */
-  check(): FluentResult<PropRecord<Args>>
+  check(options?: CheckOptions): FluentResult<PropRecord<Args>, PropRecord<Args>>
+
+  /** Recheck saved positional inputs in exact mode. */
+  replay(
+    evidence: FluentReplayEvidence<PropRecord<Args>>,
+    options?: ReplayOptions
+  ): FluentResult<PropRecord<Args>, PropRecord<Args>>
 
   /**
    * Check the property and throw an error if it fails.
@@ -107,19 +115,33 @@ class FluentPropertyImpl<const Args extends unknown[]> implements FluentProperty
     }
   }
 
-  check(): FluentResult<PropRecord<Args>> {
-    const chain = this.#buildForallChain()
-    const configuredChain = this.#strategyFactory === undefined
-      ? chain
-      : chain.config(this.#strategyFactory)
+  check(options?: CheckOptions): FluentResult<PropRecord<Args>, PropRecord<Args>> {
+    return runCheck<PropRecord<Args>, PropRecord<Args>>(this.#scenario(), this.#config(), options)
+  }
 
-    // Create the predicate wrapper that extracts positional arguments
-    const wrappedPredicate = (args: PropRecord<Args>): boolean => {
-      const positionalArgs = this.#argNames.map(name => args[name]) as Args
-      return this.#predicate(...positionalArgs)
-    }
+  replay(
+    evidence: FluentReplayEvidence<PropRecord<Args>>,
+    options?: ReplayOptions
+  ): FluentResult<PropRecord<Args>, PropRecord<Args>> {
+    return runReplay(this.#scenario(), this.#config(), evidence, options)
+  }
 
-    return configuredChain.then(wrappedPredicate).check()
+  #scenario() {
+    const nodes: ScenarioNode<PropRecord<Args>>[] = this.#arbitraries.map((arbitrary, index) => ({
+      type: 'forall', name: `arg${index}`, arbitrary
+    }))
+    nodes.push({
+      type: 'then',
+      predicate: args => {
+        const positional: unknown[] = this.#argNames.map(name => args[name])
+        return this.#predicate(...positional as Args)
+      }
+    })
+    return createScenario(nodes)
+  }
+
+  #config(): ExecutionConfig {
+    return this.#strategyFactory === undefined ? {} : {strategyFactory: this.#strategyFactory}
   }
 
   assert(message?: string): void {
@@ -136,23 +158,8 @@ class FluentPropertyImpl<const Args extends unknown[]> implements FluentProperty
     return new FluentPropertyImpl(this.#arbitraries, this.#predicate, strategyFactory)
   }
 
-  #createBaseCheck(): FluentCheck<{}> {
-    return new FluentCheck<{}>()
-  }
-
   #buildArgNames(): ArgNames<Args> {
-    return this.#arbitraries.map((_, i) => `arg${i}` as const) as ArgNames<Args>
-  }
-
-  #buildForallChain(): FluentCheck<PropRecord<Args>> {
-    let chain: FluentCheck<Record<string, unknown>> =
-      this.#createBaseCheck()
-    this.#arbitraries.forEach((arbitrary, index) => {
-      const name = this.#argNames[index]
-      if (name === undefined) return
-      chain = chain.forall(name, arbitrary)
-    })
-    return chain as FluentCheck<PropRecord<Args>>
+    return this.#arbitraries.map((_, i) => `arg${i}` as keyof PropRecord<Args> & string)
   }
 
   #formatArgs(example: PropRecord<Args>): string {
@@ -176,9 +183,8 @@ class FluentPropertyImpl<const Args extends unknown[]> implements FluentProperty
  * ```
  */
 export function prop<
-  const Arbs extends readonly [Arbitrary<unknown>, ...Arbitrary<unknown>[]],
-  const Args extends ArbitraryArgs<Arbs> = ArbitraryArgs<Arbs>
->(...args: [...arbs: Arbs, predicate: (...args: Args) => boolean]): FluentProperty<Args>
+  const Arbs extends readonly [Arbitrary<unknown>, ...Arbitrary<unknown>[]]
+>(...args: [...arbs: Arbs, predicate: (...args: NoInfer<ArbitraryArgs<Arbs>>) => boolean]): FluentProperty<ArbitraryArgs<Arbs>>
 
 // Implementation
 export function prop<Args extends unknown[]>(
