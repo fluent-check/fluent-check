@@ -1,142 +1,26 @@
-# Evidence Generation Workflow
+# Running evidence studies
 
-Simple, packaged workflow for generating statistical evidence. No manual environment activation needed!
+From the repository root, install the locked JavaScript dependencies and synchronize the Python environment with uv. Run the setup command again when the Python lockfile changes.
 
-## First Time Setup
-
-```bash
+```sh
+npm ci
 npm run evidence:setup
 ```
 
-This creates a Python virtual environment and installs dependencies. **Only run once.**
+## Select studies
 
-## Generate Evidence
+The executor lists registered studies and tags. Some historical registry entries refer to scripts absent from this checkout. For a reproducible run, use a study whose TypeScript and Python paths exist in the registry, or use the revision recorded in the study.
 
-### Quick Mode (Development)
-
-```bash
+```sh
+npm run evidence:study -- --list-studies
+npm run evidence:study -- calibration --quick
 npm run evidence:quick
 ```
 
-- ⏱️ **Time**: ~5 seconds
-- 📊 **Trials**: reduced per study (via `--quick`)
-- 🎯 **Use for**: Testing, iteration, CI/CD
-- ℹ️ **Includes**: Core confidence studies only
+`evidence:quick` selects the core studies with reduced samples and `evidence` selects the core studies with their full settings. `evidence:apparatus` and `evidence:all` select larger groups. The executor stops when a study or its analysis fails. Use the named command above to run an individual study. [Study registry](../../scripts/evidence/registry.ts) · [Script reference](../../scripts/evidence/README.md)
 
-### Full Mode (Publication)
+## Outputs and analysis
 
-```bash
-npm run evidence
-```
+Each study generates its data with TypeScript and, when registered, runs a Python analysis with `analysis/.venv/bin/python`. Study output lives under `docs/evidence/raw/`; any plots are written by the individual analysis. The report in [Evidence](README.md) describes the recorded experiments.
 
-- ⏱️ **Time**: ~15-30 seconds  
-- 📊 **Trials**: full per study
-- 🎯 **Use for**: Final evidence, documentation
-- ℹ️ **Includes**: Core confidence studies only
-
-### Run All Studies (Core + Apparatus)
-
-```bash
-npm run evidence:all
-```
-
-Runs the complete suite of statistical validation studies.
-
-## Run Specific Studies
-
-You can run studies individually or by category:
-
-```bash
-# Run all "Apparatus" studies (biased sampling, corner cases, etc.)
-npm run evidence:apparatus
-
-# Run a specific study (e.g., calibration)
-npm run evidence:study calibration
-
-# Run a specific study in quick mode
-npm run evidence:study calibration --quick
-```
-
-## What Gets Generated
-
-### Data Files (`docs/evidence/raw/`)
-
-- `calibration.csv` - Confidence calibration data
-- `detection.csv` - Bug detection rate data
-- `efficiency.csv` - Property complexity adaptation data
-- ...and many others
-
-### Visualizations (`docs/evidence/figures/`)
-
-- `calibration.png` - Calibration curve
-- `detection_rates.png` - Detection rate comparison
-- `efficiency_boxplot.png` - Efficiency comparison
-- ...and many others
-
-### Report
-
-- `docs/evidence/README.md` - Main evidence report with embedded figures
-
-## Behind the Scenes
-
-The unified executor (`scripts/evidence/execute.ts`) handles both data generation and analysis for each study sequentially.
-
-```
-npm run evidence
-  → npx tsx scripts/evidence/execute.ts --core
-    → For each study (e.g., calibration):
-      1. Runs TypeScript: npx tsx scripts/evidence/calibration.study.ts
-      2. Runs Python: analysis/.venv/bin/python analysis/calibration.py
-```
-
-## Reproducibility
-
-All experiments use deterministic seeds:
-```
-seed = trial_id * 7919
-```
-
-This ensures:
-- ✅ Same results on every run
-- ✅ Auditable by external reviewers
-- ✅ Version control friendly
-
-## Troubleshooting
-
-### Issue: "uv: command not found"
-
-**Solution**: Install uv package manager:
-```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh
-```
-
-### Issue: Python import errors
-
-**Solution**: Recreate environment:
-```bash
-rm -rf analysis/.venv
-npm run evidence:setup
-```
-
-### Issue: TypeScript errors
-
-**Solution**: Rebuild project:
-```bash
-npm run prepare
-```
-
-## CI/CD Integration
-
-For automated testing, use quick mode:
-
-```yaml
-# .github/workflows/evidence.yml
-- name: Generate Evidence
-  run: npm run evidence:quick
-  
-- name: Upload Artifacts
-  uses: actions/upload-artifact@v5
-  with:
-    name: evidence
-    path: docs/evidence/
-```
+For analysis of existing data, use `npm run evidence:study -- calibration --analysis-only`. The scripts record their configuration and use seeded trials. Keep the library revision and study options with the output when comparing results. For the current statistical assumptions, see [confidence and coverage](../statistical-confidence.md).

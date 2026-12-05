@@ -5,12 +5,14 @@ FluentCheck infers named inputs from your generators and derived values from you
 ```typescript
 import * as fc from 'fluent-check'
 
+const savedNames = new Map<number, string>()
+
 fc.scenario()
   .forall('user', fc.record({ id: fc.integer(), name: fc.string(1, 20) }))
   .given('normalized', ({user}) => ({ ...user, name: user.name.trim().toLowerCase() }))
   .classify(({user}) => user.name.trim() === '', 'empty name')
-  .when(({normalized}) => save(normalized)) // side effects allowed
-  .then(({normalized}) => fetch(normalized.id).name === normalized.name)
+  .when(({normalized}) => { savedNames.set(normalized.id, normalized.name) })
+  .then(({normalized}) => savedNames.get(normalized.id) === normalized.name)
   .check()
   .assertSatisfiable()
 ```
@@ -25,8 +27,9 @@ The generic parameters on `FluentCheck` accumulate the scenario context:
 4. `then` receives the full record and must return a boolean
 
 TypeScript infers the combined record for the `then` callback.
-```ts
-(context: { user: { id: number; name: string }, normalized: { id: number; name: string } }) => boolean
+```typescript
+type User = {id: number; name: string}
+type Assertion = (context: {user: User; normalized: User}) => boolean
 ```
 
 Reusing a literal name such as `user` produces a type error. A generator's `filter` or `suchThat` carries a type predicate through to the property callbacks. [Chained type inference](chained-type-inference.md)
@@ -40,7 +43,7 @@ Reusing a literal name such as `user` produces a type error. A generator's `filt
 - `check(options?)` – run the scenario and return `FluentResult`
 - `replay(evidence, options?)` – evaluate a saved quantified branch or assignment
 - `checkWithConfidence(level, options?)` – run with confidence-based early termination and return `FluentResult`
-- `checkCoverage({ confidence? })` – run, verify all `cover`/`coverTable` targets, and throw on failure
+- `checkCoverage({confidence?})` – evaluate declared targets, report inconclusive targets, and throw on a confirmed miss
 
 Pass a primitive directly to fix that positional input. It behaves like a singleton arbitrary and appears in counterexamples and replay. Use `constant(value)` for a fixed record, array, or function.
 
@@ -67,11 +70,24 @@ Label counts and coverage verification results are part of `FluentResult.statist
 
 - `assertSatisfiable(message?)`
 - `assertNotSatisfiable(message?)`
+- `assertComplete(message?)`
 - `assertExample(expected, message?)` for partial matches
+- `assertCounterExample(expected, message?)` for matching a concrete counterexample
 
-Every result includes the seed used, classification/coverage stats, and optional detailed statistics when `withDetailedStatistics()` is enabled on the strategy.
+Results from a check record the seed and execution statistics. Label counts and detailed distributions appear when collected. Coverage entries are added by `checkCoverage()` when targets were declared.
 
 Use `result.evidence.kind` to distinguish complete counterexamples, partial quantified proofs, and exhausted searches. Pass replayable evidence to the original scenario or shorthand property to recheck the branch. [Result and replay contract](reporting.md#replaying-a-quantified-result)
+
+## Reusable properties
+
+`fc.props` contains predicates such as `sorted`, `unique`, `roundtrips`, `commutes`, and `hasIdentity`. Compose them in a scenario or `prop()`. `fc.templates` provides standalone checks for common laws, including round trips, idempotence, commutativity, associativity, and identity.
+
+```typescript
+import * as fc from 'fluent-check'
+
+fc.prop(fc.array(fc.integer()), values => fc.props.roundtrips(values, JSON.stringify, JSON.parse)).assert()
+fc.templates.idempotent(fc.integer(), Math.abs).config(fc.strategies.fast).assert()
+```
 
 ## Building Scenarios Explicitly
 

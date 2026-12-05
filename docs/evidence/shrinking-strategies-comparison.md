@@ -231,7 +231,7 @@ fc.weighted([
 ## Recommendations
 
 ### Default Configuration
-1. **Strategy**: Round-Robin (enabled by default with `withShrinking()`)
+1. **Study recommendation**: select Round-Robin with `withShrinking().withShrinkingStrategy('round-robin')`. The library defaults to sequential-exhaustive when shrinking is enabled. [Current shrinking guide](../smart-shrinking.md)
 2. **Shrink candidates**: Weighted 80/20 (automatic for integers)
 
 ### When to Override

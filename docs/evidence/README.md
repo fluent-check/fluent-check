@@ -1,6 +1,6 @@
 # Statistical Evidence for Confidence-Based Termination
 
-This document presents experiments on FluentCheck's confidence-based termination and the mechanisms that feed it. The findings apply to the configurations and properties studied. See the [library comparison and reproduction](../fluentcheck-comparison.md#observed-behavior-and-limits) for a case where nested sampling inflates reported confidence.
+This document records evidence from the versions and configurations studied. Use the [current confidence and coverage contract](../statistical-confidence.md) for API behavior and the [workflow](WORKFLOW.md) when rerunning studies. The [library comparison](../fluentcheck-comparison.md#observed-behavior-and-limits) includes a reproduction of a historical nested-sampling failure.
 
 ## Overview
 

@@ -1,5 +1,7 @@
 # Regular Expression Arbitrary Design in FluentCheck
 
+This design note includes sketches and proposals. For current usage, start with the [arbitrary guide](composable-arbitraries.md#text-patterns-and-dates) and the [parser implementation](../src/arbitraries/regex.ts).
+
 ## Abstract
 
 This document presents the design and implementation of regular expression-based string generation in FluentCheck, a property-based testing framework for TypeScript. We introduce a compositional approach that maps regex patterns to hierarchical arbitrary structures, enabling efficient generation and shrinking of strings that match specified patterns. The implementation provides support for common regex constructs while addressing the unique challenges of string generation within property-based testing.
@@ -359,4 +361,4 @@ The regex-based string generation in FluentCheck demonstrates how compositional 
 
 7. Flajolet, P., Zimmerman, P., & Van Cutsem, B. (1994). A calculus for the random generation of labelled combinatorial structures. Theoretical Computer Science, 132(1-2), 1-35.
 
-8. Claessen, K. (2023). Falsify: Internal shrinking for Haskell. Well-Typed LLP. https://well-typed.com/blog/2023/04/falsify/ 
+8. Claessen, K. (2023). Falsify: Internal shrinking for Haskell. Well-Typed LLP. https://well-typed.com/blog/2023/04/falsify/

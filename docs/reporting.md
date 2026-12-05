@@ -17,10 +17,9 @@ const result = fc.scenario()
   .then(({x}) => x >= 0)
   .check() // no progress callbacks, no logging
 
-// Assert on structured data only
-expect(result.satisfiable).to.equal(true)
-expect(result.outcome).to.equal('sampled-pass')
-expect(result.statistics.testsRun).to.equal(1000)
+result.assertComplete()
+result.assertSatisfiable()
+console.log(result.outcome, result.statistics.testsRun) // 'sampled-pass', 1000
 ```
 
 No console output is produced unless you explicitly enable logging options.
@@ -75,9 +74,7 @@ fc.scenario()
 // Structured statistics via custom logger
 const logger: fc.Logger = {
   log(entry) {
-    if (entry.message === 'statistics') {
-      sendToMetrics(entry.data!.statistics)
-    }
+    if (entry.message === 'statistics') console.log(entry.data?.['statistics'])
   }
 }
 
@@ -113,6 +110,23 @@ for (const entry of result.statistics.coverageResults ?? []) {
 
 Read the coverage entries from the returned result to include them in a custom report. [Sampling and interval assumptions](statistical-confidence.md#coverage-targets)
 
+### Events and targets
+
+Call `event()` to count a label for an evaluated case. Call `target()` to record a numeric observation. The result reports summaries under `events` and `targets`.
+
+```typescript
+const result = fc.scenario()
+  .forall('items', fc.array(fc.byte(), 0, 8))
+  .then(({items}) => {
+    if (items.length === 0) fc.event('empty')
+    fc.target(items.length, 'length')
+    return items.length <= 8
+  })
+  .check({seed: 42})
+
+console.log(result.statistics.events, result.statistics.targets)
+```
+
 ## Progress reporting
 
 Progress reporting is implemented via `ProgressReporter` implementations:
@@ -145,7 +159,7 @@ The default mapping from `CheckOptions` to progress reporters is:
 fc.scenario()
   .config(fc.strategy().withSampleSize(10_000))
   .forall('x', fc.integer())
-  .then(({x}) => expensiveCheck(x))
+  .then(({x}) => x + 0 === x)
   .check({
     onProgress(progress) {
       if (progress.percentComplete !== undefined) {
@@ -165,28 +179,7 @@ Errors thrown from the progress callback are caught and reported via the configu
 
 Statistics aggregation is handled by the `StatisticsAggregator` abstraction. The default implementation is `DefaultStatisticsAggregator`.
 
-`FluentCheck.check()` passes a `StatisticsAggregationInput` to the aggregator:
-
-```typescript
-interface StatisticsAggregationInput {
-  testsRun: number
-  skipped: number
-  executionTimeMs: number
-  counterexampleFound: boolean
-  executionTimeBreakdown: { exploration: number; shrinking: number }
-  labels?: Record<string, number>
-  detailedStats?: DetailedExplorationStats
-  shrinkingStats?: ShrinkingStatistics
-}
-```
-
-The default aggregator produces a `FluentStatistics` object that:
-
-- Preserves the invariants:
-  - Satisfiable: `testsRun = testsPassed + testsDiscarded`
-  - Unsatisfiable: `testsRun = testsPassed + testsDiscarded + 1`
-- Computes label and event percentages when counts are present
-- Passes through detailed per-arbitrary, event, target, and shrinking statistics; coverage results are appended by `checkCoverage()`
+`FluentCheck.check()` passes the exported `StatisticsAggregationInput` to the aggregator. The default aggregator uses the explorer's observed pass and discard counts when available, computes label and event percentages, and carries through collected details. A quantified refutation can involve many predicate evaluations. Use `outcome` or `evidence.kind` to interpret the result. `checkCoverage()` adds coverage results after aggregation. [Aggregator source](../src/statisticsAggregator.ts)
 
 ## Replacing `DefaultStatisticsAggregator`
 
@@ -235,11 +228,11 @@ fc.scenario()
       const base = defaultFactory(options, logger)
       return {
         onProgress(progress) {
-          updateUiProgress(progress)
+          console.log('Progress', progress.testsRun)
           base.onProgress(progress)
         },
         onFinal(progress) {
-          finalizeUi(progress)
+          console.log('Finished', progress.testsRun)
           base.onFinal(progress)
         }
       }
@@ -250,7 +243,7 @@ fc.scenario()
       const base = defaultFactory(options, effectiveVerbosity, logger)
       return {
         onComplete(result) {
-          emitJsonStatistics(result.statistics)
+          console.log(JSON.stringify(result.statistics))
           base.onComplete(result)
         }
       }

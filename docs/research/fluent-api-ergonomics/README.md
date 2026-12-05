@@ -1,10 +1,10 @@
 # Fluent API Ergonomics Research
 
-This document contains comprehensive research findings on improving FluentCheck's fluent API ergonomics.
+This study documents the API and experiments at the time of the investigation. Use the [current fluent API guide](../../fluent-api.md) and [type-inference guide](../../chained-type-inference.md) for supported signatures and examples.
 
 ## Table of Contents
 
-1. [API Catalog](./api-catalog.md) - Complete catalog of current API methods
+1. [API Catalog](./api-catalog.md) - API methods recorded during the study
 2. [Usage Patterns](./usage-patterns.md) - Frequency analysis from test suite
 3. [Framework Comparison](./framework-comparison.md) - Analysis of QuickCheck, Hypothesis, fast-check, ScalaCheck
 4. [Verbosity Analysis](./verbosity-analysis.md) - Boilerplate and verbosity assessment

@@ -14,20 +14,22 @@ This synchronizes `analysis/.venv` with `analysis/uv.lock` using uv. Run it agai
 
 ### Generate Evidence
 
-**Quick mode** (reduced sample sizes, ~1 minute):
+**Quick mode** (reduced sample sizes):
 ```bash
 npm run evidence:quick
 ```
 
-**Full mode** (200-500 trials per config, ~15-30 seconds):
+**Full core studies**:
 ```bash
 npm run evidence
 ```
 
-**All Studies** (Core + Apparatus):
+**All registered studies**:
 ```bash
 npm run evidence:all
 ```
+
+The registry includes historical studies whose scripts are absent from this checkout. For a repeatable run, select an individual study with present sources. [Evidence workflow](../../docs/evidence/WORKFLOW.md)
 
 ## Individual Commands
 
@@ -35,10 +37,10 @@ You can run specific studies using the helper command:
 
 ```bash
 # Run a specific study (TS generation + Python analysis)
-npm run evidence:study calibration
+npm run evidence:study -- calibration
 
 # Run in quick mode
-npm run evidence:study calibration --quick
+npm run evidence:study -- calibration --quick
 
 # Run all apparatus studies
 npm run evidence:apparatus

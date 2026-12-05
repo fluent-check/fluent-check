@@ -1,5 +1,7 @@
 # Warm Start Shrinking: Research Journey
 
+This timeline records earlier research conclusions. Current pattern-aware shrinking is opt-in. [Current guide](../smart-shrinking.md) · [Follow-up experiment](../research/shrink-candidate-prioritization.md)
+
 ## Timeline of Discovery
 
 ```
@@ -73,7 +75,7 @@ Conclusion: Cold Start Beta(2,1) + warmup is OPTIMAL
   Observation: Shrinking is value-oriented (toward 0), not predicate-aware
   Hypothesis: Detect predicate patterns → guide shrinking toward valid regions
   Finding: SUCCESS - 84% detection accuracy, 90% performance improvement
-  Status: COMPLETED - Implemented and enabled by default
+  Status: COMPLETED - Included as an opt-in experiment in the current library
   Decision: Adopted
 ```
 

@@ -16,7 +16,7 @@ Thank you for your interest in contributing to FluentCheck! This document provid
 
 ## Code of Conduct
 
-This project adheres to a Code of Conduct that expects all participants to be respectful, inclusive, and considerate. We aim to foster an open and welcoming environment for everyone, regardless of background or identity.
+Be respectful, inclusive, and considerate in project discussions and reviews.
 
 Please report any unacceptable behavior to the project maintainers.
 
@@ -32,20 +32,15 @@ Please report any unacceptable behavior to the project maintainers.
 
 ## Development Environment
 
-To set up your development environment:
+Use Node.js 24 or later. Clone the maintained branch and install the locked dependencies.
 
 ```bash
 # Clone your fork
-git clone https://github.com/YOUR_USERNAME/fluent-check.git
+git clone --branch main https://github.com/YOUR_USERNAME/fluent-check.git
 cd fluent-check
 
-# Install dependencies
-npm install
-
-# Build the project
-npm run prepare
-
-# Run tests to verify your setup
+# Install dependencies and build the library
+npm ci
 npm test
 ```
 
@@ -104,6 +99,9 @@ Run tests with:
 
 ```bash
 npm test
+npm run lint
+npm run test:types
+npm run test:package
 ```
 
 For test coverage:
@@ -114,7 +112,7 @@ npm run coverage
 
 ## Evidence-Based Validation
 
-FluentCheck uses a statistical evidence suite to validate its core claims (uniformity, coverage, shrinking optimality).
+FluentCheck uses an evidence suite to measure generation, coverage, and shrinking behavior on defined workloads.
 
 ### When to Run Evidence Studies
 - When modifying `Arbitrary` core logic (generation, shrinking, size estimation).
@@ -123,7 +121,8 @@ FluentCheck uses a statistical evidence suite to validate its core claims (unifo
 
 ### How to Run
 ```bash
-# Run the full apparatus (biased sampling, weighted union, etc.)
+# Prepare the locked Python environment, then run the apparatus studies
+npm run evidence:setup
 npm run evidence:apparatus
 
 # Quick mode (fewer samples)
@@ -156,7 +155,7 @@ npm run profile:heap
 ### Profile Outputs
 
 Profiles are generated in the `profiles/` directory (git-ignored):
-- `flamegraph_*/flamegraph.html` - Interactive CPU flame graph
+- `flamegraph_*/index.html` - Interactive Speedscope view
 - `cpu_profile_*.txt` - Processed V8 CPU profile
 - `heap_profile_*.heapprofile` - Heap allocations (load in Chrome DevTools)
 - `gc_trace_*.log` - Garbage collection events
@@ -168,9 +167,7 @@ Profiles are generated in the `profiles/` directory (git-ignored):
 3. **Click to zoom**: Focus on specific call stacks
 4. **Look for wide JavaScript bars**: These are optimization opportunities
 
-For detailed documentation, see:
-- [scripts/README.md](scripts/README.md) - Profiling script documentation
-- [docs/performance/baseline-report.md](docs/performance/baseline-report.md) - Performance baseline
+For detailed documentation, see the [profiling script guide](scripts/README.md) and [runner benchmarks](docs/performance/runner-profile.md).
 
 ## Documentation Guidelines
 
@@ -189,7 +186,7 @@ For detailed documentation, see:
 2. Add or update tests to cover your changes
 3. Update documentation as necessary
 4. Ensure all tests pass locally
-5. Create a pull request with a clear description of the changes
+5. Open a pull request targeting `main` with a semantic title and a clear description
 6. Respond to any feedback from code reviews
 7. Once approved, your PR will be merged
 
@@ -201,7 +198,8 @@ The project is organized as follows:
   - `arbitraries/` - Implementations of data generators
   - `strategies/` - Test execution strategies
 - `test/` - Test files
-- `docs/` - Documentation
+- `test/types/` - Compile-time API and inference tests
+- `docs/` - [Documentation](docs/README.md)
 
 Key concepts:
 
@@ -218,4 +216,4 @@ Key concepts:
 
 ---
 
-Thank you for contributing to FluentCheck! Your efforts help make this library better for everyone. 
+Thank you for contributing to FluentCheck! Your efforts help make this library better for everyone.

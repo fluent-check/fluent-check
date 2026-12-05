@@ -1,232 +1,29 @@
-# GitHub Actions and CI/CD Configuration
+# CI and packaging
 
-This document explains the GitHub Actions workflows and CI/CD configuration for the FluentCheck project.
+CI and packaging are defined in `.github/workflows/`.
 
-## Overview
+## Continuous integration
 
-FluentCheck uses GitHub Actions for continuous integration and delivery. The CI/CD pipeline automates testing, linting, type checking, dependency management, and publishing. This ensures code quality and simplifies the development process.
+The Node.js CI workflow runs on pushes and pull requests targeting `main` or `master`. It also supports manual dispatch. Jobs use Node.js 24 and 26, install the locked dependencies, run lint and type checks, verify the packed library in a clean TypeScript consumer, and run the test suite with coverage. Each job uploads its coverage report. [Node.js workflow](../.github/workflows/node.js.yml)
 
-The configuration consists of:
+Run the same checks locally from the repository root.
 
-- **Main CI workflow**: Runs tests, linting, and type checking
-- **Dependabot configuration**: Manages dependencies
-- **NPM publishing workflow**: Publishes the package to npm
-- **Pull request validation**: Ensures PRs follow standards
-- **Automatic PR labeling**: Categorizes PRs based on affected files
-
-## Workflow Files
-
-### 1. Main CI Workflow (`.github/workflows/node.js.yml`)
-
-The [Node CI workflow](../.github/workflows/node.js.yml) runs on pushes and pull requests for `main` and `master` and supports manual runs. Its Ubuntu jobs use Node.js 24 and 26. Each job installs the locked dependencies, runs lint and type checks, installs the packed library in a clean consumer, and uploads its coverage report.
-
-### 2. npm publishing (`.github/workflows/npm-publish.yml`)
-
-A GitHub release starts the [publishing workflow](../.github/workflows/npm-publish.yml) on Node.js 24. The build job runs tests, lint, and type checks. It packs the library and verifies that a clean project can type-check and run a consumer using the tarball. The publishing job downloads that tarball and publishes it with provenance using the repository's `NPM_TOKEN` secret.
-
-Run `npm run test:package` locally to build and verify a tarball. The clean consumer checks a sampled counterexample and an exact mixed-quantifier refutation over a tuple, including the refuting input. To check an existing tarball, run `npm run test:package -- /path/to/package.tgz`.
-
-### 3. Pull Request Validation (`.github/workflows/pull-request.yml`)
-
-This workflow validates pull requests by enforcing conventions and adding helpful labels.
-
-#### Jobs:
-
-- **Validate**:
-  - Validates PR titles follow semantic conventions
-  - Adds labels based on changed files
-  - Labels PRs by size based on number of changes
-
-**Triggering**: 
-- Opening a PR
-- Synchronizing a PR (new commits)
-- Reopening a PR
-- Adding/removing labels
-
-```yaml
-name: Pull Request Validation
-
-on:
-  pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
-
-jobs:
-  validate:
-    # ... validation steps
+```sh
+npm ci
+npm run lint
+npm run test:types
+npm run test:package
+npm run coverage
 ```
 
-### 4. Gemini Automation Workflows (`.github/workflows/gemini-*.yml`)
+`test:package` builds a tarball with `npm pack`, installs it in a temporary project, and tests the emitted types and runtime. It checks fixed and generated positional inputs, mixed-quantifier refutation and replay, budget exhaustion, and TypeScript editor completions. To verify an existing package, run `npm run test:package -- /path/to/package.tgz`. [Package smoke script](../scripts/check-package.sh)
 
-This repository also includes Gemini automation workflows (dispatch/invoke/review/triage) plus command definitions in `.github/commands/*.toml`. These are orthogonal to the Node.js CI and publishing workflows.
+## Pull request checks
 
-#### Important Syntax Notes:
+The PR workflow validates semantic titles, applies labels based on the changed paths, and labels the size of each change. Dependency updates are configured separately. [PR workflow](../.github/workflows/pull-request.yml) · [Label configuration](../.github/labeler.yml) · [Dependabot configuration](../.github/dependabot.yml)
 
-For the semantic PR title validator, use the pipe symbol (`|`) to define multi-line string values:
+## Release process
 
-```yaml
-- name: Validate PR title
-  uses: amannn/action-semantic-pull-request@v5
-  env:
-    GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-  with:
-    types: |
-      feat
-      fix
-      docs
-      # other types...
-    requireScope: false
-```
+The npm workflow runs when a GitHub release is created. It verifies the release on Node.js 24, packs it, tests the packed artifact, and uploads the tarball. The publishing job downloads that artifact and runs `npm publish` with provenance using the repository's `NPM_TOKEN` secret. [Publishing workflow](../.github/workflows/npm-publish.yml)
 
-## Configuration Files
-
-### 1. Dependabot (`.github/dependabot.yml`)
-
-Dependabot automatically creates pull requests to update dependencies.
-
-#### Key features:
-
-- Weekly checks for npm dependencies
-- Monthly checks for GitHub Actions
-- Groups related dependencies to reduce PR noise
-- Limits open PRs to prevent overwhelming the repository
-
-```yaml
-version: 2
-updates:
-  - package-ecosystem: "npm"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-    # ... additional configuration
-    
-  - package-ecosystem: "github-actions"
-    # ... configuration for GitHub Actions
-```
-
-### 2. PR Labeler (`.github/labeler.yml`)
-
-Automatically labels PRs based on which files are changed, helping with categorization and review.
-
-```yaml
-# IMPORTANT: This format is required for actions/labeler@v5
-"area/arbitraries":
-- any: ["src/arbitraries/**/*"]
-
-"area/strategies":
-- any: ["src/strategies/**/*"]
-
-# ... other categories
-```
-
-#### Required Format
-
-The labeler has a specific required format:
-
-1. Labels must be in quotes: `"label-name"`
-2. Each label must have an array of conditions
-3. Use `any:` to specify files that should trigger the label
-4. File patterns must be in an array with square brackets
-
-Incorrect format that will cause errors:
-```yaml
-area/label:
-  - path/to/file   # This will fail
-```
-
-Correct format:
-```yaml
-"area/label":
-- any: ["path/to/file"]
-```
-
-## Setup and Configuration
-
-### Required Secrets
-
-To fully utilize these workflows, you need to configure the following secrets:
-
-1. **`NPM_TOKEN`**: For publishing to npm
-   - Generate from npm (read/write access)
-   - Add as a repository secret in GitHub
-
-### Labels
-
-The PR labeler relies on specific labels existing in your repository. Make sure to create these labels:
-
-- `area/arbitraries`
-- `area/strategies`
-- `area/core`
-- `area/ci`
-- `area/docs`
-- `area/tests`
-- `dependencies`
-- Size labels: `size/xs`, `size/s`, `size/m`, `size/l`, `size/xl`
-
-## Release Process
-
-To release a new version:
-
-1. Update version in `package.json`
-2. Commit changes
-3. Create a tag: `git tag v1.x.x`
-4. Push tag: `git push origin v1.x.x`
-5. Create a GitHub release from the tag
-6. The npm publish workflow will automatically deploy to npm
-
-## Local Testing of Workflows
-
-To test workflows locally before pushing:
-
-1. Install [act](https://github.com/nektos/act)
-2. Run: `act -j build` to test the build job
-
-## Maintaining Workflow Files
-
-When updating workflow files:
-
-1. Keep Node.js versions up-to-date with LTS versions
-2. Update GitHub Action versions periodically
-3. Add new workflow steps as requirements evolve
-4. Test workflows after significant changes
-
-## Troubleshooting
-
-Common issues and solutions:
-
-### Workflow Failures
-
-- **Dependency Installation Failures**: Check for incompatible package versions
-- **Test Failures**: Check the logs for specific test failures
-- **Publishing Failures**: Verify NPM_TOKEN is correct and has publish permissions
-
-### Missing Labels
-
-If PRs aren't being labeled correctly:
-- Ensure labels are created in the repository
-- Check file patterns in `.github/labeler.yml`
-- Verify the syntax matches the format required by actions/labeler@v5
-
-### YAML Syntax Errors
-
-YAML is sensitive to indentation and formatting:
-- Use a YAML validator to check your workflow files
-- Pay attention to special characters like `|` for multi-line strings
-- Be aware that different actions may require different YAML formats
-
-## Best Practices
-
-1. **Never commit secrets** to the repository
-2. Use semantic versioning for releases
-3. Use semantic PR titles (e.g., "feat: add new arbitrary")
-4. Keep workflows focused on specific tasks
-5. Use matrix testing for different Node.js versions
-
-## Future Improvements
-
-Potential enhancements for the CI/CD pipeline:
-
-1. Add code quality metrics
-2. Implement automated changelog generation
-3. Add performance benchmarking
-4. Implement automated versioning
-5. Add integration with code coverage services 
+A source push or a local `npm pack` only builds and tests the package. The roadmap records the deferred release and current installation instructions. [Installation](../README.md#installation) · [Release milestone](roadmap.md#1-ship-an-installable-release-and-one-complete-example)

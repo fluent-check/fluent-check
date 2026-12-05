@@ -94,8 +94,8 @@ The system SHALL provide a `then(predicate)` method that defines the property to
 - **THEN** both predicates must hold for the property to pass
 
 #### Scenario: And clause type inference
-- **WHEN** `.and(name, valueOrFactory)` is used after `.then()`
-- **THEN** the factory return type SHALL be the primary inference source for type parameter `V`
+- **WHEN** `.and(predicate)` is used after `.then()`
+- **THEN** the predicate SHALL receive the same inferred binding context
 
 ### Requirement: Check Execution
 
@@ -135,7 +135,7 @@ The system SHALL provide a `check()` method that executes the property-based tes
 - **AND** the semantics of `FluentResult` and `FluentStatistics` SHALL remain unchanged regardless of observers
 
 #### Scenario: Budget exhausted on universal property
-- **WHEN** `.check()` exhausts its test or time budget without finding a counterexample in a scenario with only `forall` quantifiers
+- **WHEN** a sampled `.check()` exhausts its test or time budget without finding a counterexample in a scenario with only `forall` quantifiers
 - **THEN** the returned FluentResult SHALL have `satisfiable: true`
 - **AND** it SHALL mark `completion` as `exhausted` with budget context (tests run, skipped)
 - **AND** its `example` SHALL be empty (no counterexample or witness)
@@ -161,7 +161,7 @@ The system SHALL provide a `config(strategyFactory)` method to customize test ex
 
 #### Scenario: Configure sample size
 - **WHEN** `.config(fc.strategy().withSampleSize(500))` is called
-- **THEN** the test SHALL generate 500 test cases instead of the default
+- **THEN** the strategy SHALL use 500 as its configured exploration budget
 
 ### Requirement: Custom Random Generator
 
@@ -268,7 +268,7 @@ The system SHALL provide a simplified `prop()` function for defining property te
 #### Scenario: Multiple arbitrary property
 - **WHEN** a property is defined with `fc.prop(arb1, arb2, ..., predicate)`
 - **THEN** the predicate SHALL receive values from each arbitrary as positional arguments
-- **AND** up to 5 arbitraries SHALL be supported
+- **AND** argument types SHALL follow the input tuple
 
 #### Scenario: Property assertion
 - **WHEN** `assert()` is called on a property

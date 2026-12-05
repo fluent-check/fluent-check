@@ -6,7 +6,6 @@ The Given-When-Then pattern keeps scenarios readable and intention-revealing. Fl
 fc.scenario()
   .forall('input', fc.array(fc.integer()))
   .given('sorted', ({input}) => [...input].sort((a, b) => a - b))
-  .when(({sorted}) => logCase(sorted)) // optional side effects
   .then(({input, sorted}) =>
     sorted.length === input.length &&
     sorted.every((value, i) => value >= (sorted[i - 1] ?? value))
@@ -22,4 +21,4 @@ fc.scenario()
 - **Composability**: Use `.and(...)` on `given`, `when`, and `then` to add more steps without losing clarity.
 - **Insights and guarantees**: Layer on `.classify()`, `.collect()`, or `.cover()` to understand which cases ran and to enforce coverage targets.
 
-For a deeper walkthrough of the API, see `docs/fluent-api.md`. For usage tips and preconditions, see `docs/given-when-then.md`.
+Classification callbacks see quantified inputs before setup runs. For usage patterns and preconditions, see the [Given–When–Then guide](given-when-then.md). [Fluent API](fluent-api.md)

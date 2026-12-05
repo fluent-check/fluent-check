@@ -121,7 +121,7 @@ fc.strategy()
 - Odds ratios with 95% confidence intervals
 - Power analysis determining sample size adequacy
 
-**New Utilities in [`analysis/util.py`](analysis/util.py)**:
+**New Utilities in [`analysis/util.py` at the reviewed revision](https://github.com/fluent-check/fluent-check/blob/35208d1cacc32d339d16e649a8b4a41e8286e181/analysis/util.py)**:
 - `chi_squared_test()` - 2x2 contingency table test
 - `cohens_h()` - Effect size for proportions
 - `odds_ratio()` - With 95% CI using Haldane-Anscombe correction
@@ -203,7 +203,7 @@ Chi-squared Tests:
 
 #### Visualization Enhancements
 
-**Chart Improvements** ([`analysis/detection.py`](analysis/detection.py), [`analysis/util.py`](analysis/util.py)):
+**Chart Improvements** ([`analysis/detection.py`](analysis/detection.py), [`analysis/util.py` at the reviewed revision](https://github.com/fluent-check/fluent-check/blob/35208d1cacc32d339d16e649a8b4a41e8286e181/analysis/util.py)):
 - Increased DPI from 150 to **300** for all figures
 - Detection ECDF chart redesigned:
   - Fixed methods: Shades of blue (light to dark)

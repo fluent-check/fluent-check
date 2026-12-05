@@ -2,6 +2,8 @@
 
 This document outlines a systematic approach to address accumulated technical debt in the fluent-check codebase following recent refactorings and feature additions.
 
+This is the December 2025 plan. Its paths, status labels, and measurements refer to that snapshot. [Current roadmap](docs/roadmap.md)
+
 **Last Updated:** 2025-12-30
 
 ---

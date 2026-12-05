@@ -1,45 +1,24 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
+This file summarizes unreleased changes on the maintained branch. The [roadmap](docs/roadmap.md) has the associated benchmarks, evidence, and release status.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## Unreleased
 
-## [Unreleased]
+### Added
+
+- Exact search over explicitly enumerable finite domains, with mixed universal and existential quantifiers.
+- Typed evidence for concrete counterexamples, witnesses, exact decisions, and exhausted searches. Replay can recheck a saved assignment or exact proof prefix.
+- Positional properties accept fixed primitive inputs alongside arbitraries, retain the literal types in callbacks and evidence, and accept `check({seed})`.
+- `givenValue()` binds a fixed function value. Type predicates narrow arbitraries through `filter()` and `suchThat()`.
 
 ### Changed
 
-#### BREAKING: Modernize to Node.js 24 LTS and ES2024
+- The package requires Node.js 24 or later and ships as ESM, compiled to ES2024. CI verifies the packed library on Node.js 24 and 26.
+- Ordinary multi-input universal checks sample complete tuples. Mixed quantifiers preserve nested evaluation order. The default seeded RNG and wide-integer sampling changed, so historical seeds need the version that recorded them.
+- Confidence and coverage use independent universal draws. Coverage distinguishes met, missed, and inconclusive targets.
+- Classification callbacks receive quantified inputs. Derived fixtures become available in setup and assertions.
+- Filter rejection work has fixed limits. Check-local observations start from the same initial state on seeded replay.
 
-**Minimum Node.js version is now 22.x**. Node.js 18 reaches end-of-life in April 2025.
+### Research
 
-- **Infrastructure Updates:**
-  - Updated minimum Node.js requirement to ≥22 in `package.json` engines field
-  - Updated TypeScript compilation target from ES2022 to ES2024
-  - Updated CI workflow to test on Node.js 22.x and 24.x (previously 18.x and 20.x)
-  - Updated README with Node.js requirements
-
-- **Adopted ES2022 Features:**
-  - **Array.at()**: Replaced `array[array.length - 1]` with cleaner `array.at(-1)` for negative indexing
-    - Updated `ArbitraryComposite.ts` for cleaner last-element access
-  - **Error cause**: Added `cause` option to all thrown errors for better debugging with meaningful error chains
-    - Updated `FluentStrategy.ts` (3 instances)
-    - Updated `FluentStrategyMixins.ts` (2 instances)
-    - Updated `regex.ts` (1 instance with pattern context)
-
-- **Adopted ES2023 Features:**
-  - **Array.prototype.toSorted()**: Replaced mutating `.sort()` with immutable `.toSorted()` for safer functional code
-    - Updated `ArbitrarySet.ts` for immutable sorting of set elements
-    - Updated `ArbitraryInteger.ts` for immutable sorting of corner cases
-
-- **Benefits:**
-  - Latest Node.js LTS with support until 2028; V8 13.6 engine
-  - Smaller compilation output; no downlevel transforms needed
-  - Cleaner, more expressive code with modern JavaScript features
-  - Better error debugging with error cause chains
-  - Safer code with immutable operations
-
-**Migration Guide:**
-- Upgrade to Node.js 22 or later (Node.js 24 LTS recommended)
-- No code changes required for users of the library
-- All API surfaces remain unchanged
+The scheduler and allocator studies evaluate the shipped exact runner. Dependent finite domains and interval precedence lowering are benchmark prototypes. [Scheduler study](docs/research/quantified-scheduling.md) · [Runner performance](docs/performance/runner-profile.md)

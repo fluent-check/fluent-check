@@ -1,5 +1,7 @@
 # Existential Quantifier Expressiveness
 
+These examples accompany the historical expressiveness study. For current outcome semantics, exact domains, and replay, see the [quantifier guide](../quantifiers.md) and [result contract](../reporting.md).
+
 This document demonstrates FluentCheck's **first-class** `.exists()` support, comparing it with alternative approaches and analyzing the expressiveness advantages.
 
 ## The Problem: Expressing Existential Properties
@@ -313,7 +315,7 @@ The study uses large ranges (1M values) with modular arithmetic predicates to av
 
 ## Double-Negation Equivalence
 
-For those interested in the mathematical foundation, we provide an [empirical study](README.md#5-double-negation-equivalence-study) demonstrating:
+The [double-negation equivalence study](README.md#6-double-negation-equivalence-study) reports:
 
 1. **Semantic equivalence**: First-class `.exists()` and double-negation have identical detection rates (as expected from the mathematical identity)
 2. **Shrinking comparison**: Both approaches achieve comparable shrinking quality

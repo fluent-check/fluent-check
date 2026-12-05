@@ -159,7 +159,7 @@ Install from https://docs.astral.sh/uv/
 Run `uv sync` to reinstall dependencies
 
 ### Missing CSV files
-Run `npm run evidence:generate` first
+From the repository root, run the selected [evidence study](../docs/evidence/WORKFLOW.md#select-studies) to generate its CSV.
 
 ### Python version too old
 Requires Python 3.10+. Check with `python --version`

@@ -10,7 +10,6 @@ Use `classify`, `label`, or `collect` to tag test cases as they run. Labels are 
 import * as fc from 'fluent-check'
 
 const result = fc.scenario()
-  .config(fc.strategy().withDetailedStatistics())
   .forall('xs', fc.array(fc.integer(), 0, 10))
   .classify(({xs}) => xs.length === 0, 'empty')
   .label(({xs}) => xs.length < 5 ? 'small' : 'large')
@@ -18,19 +17,27 @@ const result = fc.scenario()
   .then(({xs}) => xs.length >= 0)
   .check({ logStatistics: true }) // statistics now include label counts and percentages
 
-console.log(result.statistics.labels)           // { empty: 7, small: 42, large: 51, '0': 7, '1': 8, ... }
-console.log(result.statistics.labelPercentages) // percentages (0-100) for every label
+console.log(result.statistics.labels)
+console.log(result.statistics.labelPercentages)
 ```
 
 - `classify(predicate, label)`: increments `label` when the predicate is `true`.
 - `label(fn)`: adds one label per test case using the returned string.
 - `collect(fn)`: turns a string/number into a label so you can see distributions.
 
-Classification runs before preconditions, so discarded cases are still counted in the label totals. Aggregated statistics are available on `FluentResult.statistics` for assertions or reporting.
+Classification callbacks use quantified values and run before setup or preconditions. Discarded cases contribute to the label totals. A case may contribute several labels, so percentages across labels can add up to more than 100%.
 
 ## Coverage Requirements with Confidence
 
-`cover` and `coverTable` declare coverage targets (percentages) you expect to hit. `checkCoverage()` computes a Wilson score interval for each frequency and throws when a target exceeds the interval's upper bound. The default interval level is 95%. A target inside the interval is treated as satisfied even if the observed frequency is lower. See the [coverage probe and QuickCheck comparison](fluentcheck-comparison.md#observed-behavior-and-limits).
+`cover` and `coverTable` declare minimum frequencies. For a completed fixed-budget sample of independent universal draws, `checkCoverage()` calculates a two-sided exact binomial interval for each target. The default confidence level is 95%. [Sampling and interval assumptions](statistical-confidence.md#coverage-targets)
+
+| Status | Decision |
+| --- | --- |
+| `met` | The lower bound is at least the target. |
+| `missed` | The upper bound is below the target. `checkCoverage()` throws. |
+| `inconclusive` | The interval still allows frequencies on either side of the target. |
+
+The `satisfied` flag is true only for `met`. A result returned by `checkCoverage()` can contain inconclusive targets.
 
 ```typescript
 import * as fc from 'fluent-check'
@@ -45,7 +52,7 @@ const result = fc.scenario()
 
 // Inspect coverage verification results
 for (const entry of result.statistics.coverageResults ?? []) {
-  console.log(`${entry.label}: ${entry.observedPercentage.toFixed(1)}% (CI ${entry.confidenceInterval[0].toFixed(1)}-${entry.confidenceInterval[1].toFixed(1)})`)
+  console.log(entry.label, entry.observedPercentage.toFixed(1), entry.status)
 }
 ```
 
@@ -53,4 +60,4 @@ Key details:
 
 - `cover(percentage, predicate, label)`: declares a minimum target frequency of `percentage`% for the given predicate.
 - `coverTable(name, categories, getCategory)`: sets multiple labeled targets under `name.*`.
-- `checkCoverage({ confidence })`: runs the scenario and throws if any `coverageResults` entry has `satisfied === false`. Each entry reports its observed percentage and interval.
+- `checkCoverage({confidence})` evaluates the targets. Returned entries include the observed percentage, the interval, and the status.

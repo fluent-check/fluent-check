@@ -1,118 +1,47 @@
-# Universal and Existential Quantifiers
+# Universal and existential quantifiers
 
-FluentCheck is distinctive in its explicit support for both universal ("forall") and existential ("exists") quantifiers, bringing mathematical rigor to property testing.
+`forall(name, arbitrary)` asks whether the property holds for every value of that binding. `exists(name, arbitrary)` asks whether some value makes the rest of the property hold. The order of the clauses determines which choices can vary.
 
-## Design Philosophy
+## Quantifier order
 
-In mathematical logic, quantifiers express the scope and validity of logical statements:
-- **Universal quantifier (∀)**: A property must hold for all values in a domain
-- **Existential quantifier (∃)**: A property must hold for at least one value in a domain
-
-FluentCheck implements these concepts directly in its API, providing a way to express both types of properties:
+The first property asks for one capacity that covers every request. The second lets capacity vary with the request. Both use finite domains and can be decided exactly.
 
 ```typescript
-// Universal: For all integers x, x + 0 = x
-fc.scenario()
-  .forall('x', fc.integer())
-  .then(({x}) => x + 0 === x)
+import * as fc from 'fluent-check'
+
+const oneCapacity = fc.scenario()
+  .config(fc.strategy().withExhaustive())
+  .exists('capacity', fc.integer(1, 3))
+  .forall('request', fc.integer(1, 3))
+  .then(({capacity, request}) => capacity >= request)
   .check()
 
-// Existential: There exists a string with length 5
-fc.scenario()
-  .exists('s', fc.string())
-  .then(({s}) => s.length === 5)
+oneCapacity.assertComplete()
+oneCapacity.assertExample({capacity: 3})
+
+const capacityPerRequest = fc.scenario()
+  .config(fc.strategy().withExhaustive())
+  .forall('request', fc.integer(1, 3))
+  .exists('capacity', fc.integer(1, 3))
+  .then(({capacity, request}) => capacity === request)
   .check()
+
+capacityPerRequest.assertComplete()
+capacityPerRequest.assertSatisfiable()
 ```
 
-The test suite includes many examples of mixed quantifiers. For example (see `test/assertions.test.ts`):
+A capacity arbitrary in either chain is supplied when declaring the scenario. The dependent domain and constraint solvers in the scheduler study are separate research prototypes. [Scheduler experiment](research/quantified-scheduling.md#dependent-schedule-domains)
 
-```typescript
-const result = fc.scenario()
-  .exists('a', fc.integer())
-  .forall('b', fc.integer(-10, 10))
-  .then(({a, b}) => a + b === b)
-  .check()
+## Sampling and exact decisions
 
-// Only the existential binding is reported as the witness.
-result.assertExample({a: 0})
-```
+The default strategy samples inputs. A sampled universal run looks for a concrete counterexample, while a sampled existential search looks for a witness. A search that runs out of work before finding a witness can be `exhausted`. A sampled pass or witness describes the sampled run.
 
-## Implementation Details
+Use `withExhaustive()` to enumerate supported domains in declaration order. Empty universal domains succeed and empty existential domains fail within their branch. A mixed exact decision can be `proven-pass` or `proven-fail`. A concrete failing assignment in a universal scenario is a `counterexample`. An exact search that cannot decide because of a budget, discarded cases, or a domain without enumeration returns `exhausted`. [Supported domains and limits](customizable-strategies.md#finite-domain-search)
 
-FluentCheck builds an immutable Scenario AST (see `.buildScenario()`) and executes it using an `Explorer` (search) plus an optional `Shrinker` (minimization).
+## Result reporting
 
-At a high level:
+Inspect `result.evidence.kind` before reading the bindings. A counterexample contains all quantified inputs. A mixed proof can expose only the leading bindings that decide the property. For example, when the leading clause is `forall('request', ...)` and the suffix asks for an existential capacity, a refutation may contain just the failing request.
 
-- For pure `forall` scenarios, execution searches for a counterexample. Finding one makes the result unsatisfiable.
-- For scenarios with at least one `exists`, execution searches for a witness. Finding one can satisfy the scenario. An unfinished search returns `outcome: 'exhausted'` and keeps `satisfiable: false` for compatibility. `assertNotSatisfiable()` raises an exhaustion error in that case. [Result reporting](reporting.md#using-check-as-a-data-api)
+Use `assertComplete()` when an inconclusive search should fail the test and `assertNotSatisfiable()` to require an established refutation. Recheck a saved assignment or exact proof prefix with `replay()`. [Result and replay contract](reporting.md#replaying-a-quantified-result)
 
-Shrinking behavior:
-
-- Failing results (counterexamples) are shrunk toward a smaller failing input.
-- Satisfiable `exists` results (witnesses) are shrunk toward a smaller witness, and `result.example` reports only the existential bindings.
-
-## Result Reporting
-
-When using existential quantifiers, FluentCheck reports the witness as the `example`:
-
-```typescript
-const result = fc.scenario()
-  .exists('a', fc.integer())
-  .forall('b', fc.integer(-10, 10))
-  .then(({a, b}) => a + b === b)
-  .check()
-
-console.log(result.satisfiable) // true
-console.log(result.example)     // { a: 0 }
-```
-
-## Practical Applications
-
-### Universal Quantifiers
-- Verifying mathematical properties: commutativity, associativity, distributivity
-- Testing invariants: "all users should have unique IDs"
-- Validating transformations: "parsing and then serializing should return the original value"
-
-### Existential Quantifiers
-- Verifying reachability: "there exists a path from start to goal"
-- Testing search algorithms: "there exists an element in the array satisfying the predicate"
-- Finding solutions: "there exists a valid configuration"
-- Discovering values with special properties: "there exists a neutral element for addition"
-
-## Combining Quantifiers
-
-FluentCheck allows for mixing quantifiers to express complex properties that use both universal and existential quantification:
-
-```typescript
-// For every integer a, there exists an integer b such that a + b = 0
-fc.scenario()
-  .forall('a', fc.integer(-10, 10))
-  .exists('b', fc.integer(-10, 10))
-  .then(({a, b}) => a + b === 0)
-  .check()
-```
-
-This ability to combine quantifiers enables expressing sophisticated mathematical and logical properties that would be difficult to articulate with traditional testing approaches.
-
-## Comparison with Other Frameworks
-
-FluentCheck expresses the order of universal and existential bindings in one typed chain. ScalaCheck offers both as property combinators, and Hypothesis has `find()` for searching for a matching value. See the [library comparison](fluentcheck-comparison.md) for the two quantifier orders side by side, the behavior on search exhaustion, and a proposed bounded-search workflow.
-
----
-
-## Empirical Evidence
-
-FluentCheck's existential quantifier support has been validated through empirical studies measuring:
-
-- **Detection efficiency**: Witness detection rates across different densities
-- **Performance**: Time to find witnesses, tests-to-witness distribution
-- **Theoretical accuracy**: Observed vs expected detection rates
-
-Key findings:
-- Dense witnesses (50%+ density): Near 100% detection in 1-5 tests
-- Moderate witnesses (10% density): ~99% detection with 50 samples
-- The `exists_forall` study scenario found a witness in 99.5% of trials with a sample budget of 50
-
-For detailed results, see [Statistical Evidence: Existential Quantifier Study](evidence/README.md#4-existential-quantifier-study).
-
-For expressiveness comparison, see [Existential Quantifier Expressiveness](evidence/exists-expressiveness.md).
+For comparisons with ScalaCheck, Hypothesis, and other tools, see the [library comparison](fluentcheck-comparison.md). The [existential-quantifier study](evidence/README.md#4-existential-quantifier-study) records historical witness-detection experiments.

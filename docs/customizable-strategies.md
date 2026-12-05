@@ -6,7 +6,7 @@ Strategies control how scenarios explore inputs, shrink failures, and collect st
 
 `FluentStrategyFactory` (returned by `fc.strategy()` or the presets under `fc.strategies`) exposes:
 
-- `withSampleSize(n)` – number of test cases (default 1000)
+- `withSampleSize(n)` – configured exploration budget (default 1,000)
 - `withTupleExploration()` – draw fresh universal inputs on demand (default)
 - `withNestedExploration()` – use the original Cartesian product of per-binding samples
 - `withExhaustive()` – decide a property by visiting explicit finite domains in quantifier order
@@ -14,10 +14,11 @@ Strategies control how scenarios explore inputs, shrink failures, and collect st
 - `withBias()` – prioritize corner cases
 - `usingCache()` – reuse batch samples within the same sampling policy
 - `withShrinking(shrinkSize?)` – enable per-arbitrary shrinking (default 500)
+- `withShrinkingStrategy(order)` – select how the shrinker visits candidates across bindings
 - `withoutShrinking()` – disable shrinking (faster, less-informative counterexamples)
 - `withDetailedStatistics()` – collect per-arbitrary distributions, histograms, and corner-case coverage
 - `withVerbosity(level)` – control reporting detail (`Quiet`, `Normal`, `Verbose`, `Debug`)
-- `withRandomGenerator(builder, seed?)` – plug in a custom RNG (seed stored on the result)
+- `withRandomGenerator(builder, seed?)` – configure the RNG and optional strategy seed
 - Confidence-based termination:
   - `withConfidence(level)` – use independent universal draws and stop once the threshold test reaches the target
   - `withMinConfidence(level)` – if confidence is still low at `sampleSize`, continue (requires `withMaxIterations(...)`)
