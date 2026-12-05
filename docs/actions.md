@@ -24,7 +24,7 @@ The [Node CI workflow](../.github/workflows/node.js.yml) runs on pushes and pull
 
 A GitHub release starts the [publishing workflow](../.github/workflows/npm-publish.yml) on Node.js 24. The build job runs tests, lint, and type checks. It packs the library and verifies that a clean project can type-check and run a consumer using the tarball. The publishing job downloads that tarball and publishes it with provenance using the repository's `NPM_TOKEN` secret.
 
-Run `npm run test:package` locally to build and verify a tarball. To check an existing tarball, run `npm run test:package -- /path/to/package.tgz`.
+Run `npm run test:package` locally to build and verify a tarball. The clean consumer checks a sampled counterexample and an exact mixed-quantifier refutation over a tuple, including the refuting input. To check an existing tarball, run `npm run test:package -- /path/to/package.tgz`.
 
 ### 3. Pull Request Validation (`.github/workflows/pull-request.yml`)
 
