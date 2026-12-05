@@ -46,6 +46,12 @@ Each entry gives stage counts when the explorer tracks them. Generated tuples re
 
 `checkCoverage({throwOnMiss: false, seed})` returns the property result and coverage evidence together. A default `CoverageError` exposes the same data through `error.result`. `result.assertCoverage()` requires every target to be met. To allow inconclusive entries, use `result.assertCoverage({allowInconclusive: true})`. Use the result's property assertions separately. [Coverage benchmark](performance/statistical-guidance.md#coverage-stages)
 
+### Monitoring at planned looks
+
+Use `checkCoverage({lookInterval: 100, confidence: 0.95})` to inspect every 100 draws and at the draw cap. Use `lookInterval: 1` to inspect each draw. The check can stop at a look where a target is missed or all targets are met and a valid property evaluation has been observed. The default keeps the full fixed sample. Coverage still describes the generated frequencies. A property counterexample found before a coverage decision is retained.
+
+With error allowance `α` and `L` planned looks, each interval uses two-sided error `α/L`. With `simultaneous: true` and `M` targets, each uses `α/(L × M)`. The union bound then controls the chance that any interval in the specified family misses its true value, even for overlapping targets and early stopping at a planned look. `statistics.coverageInference` reports the planned and completed looks and the error per interval. Each target includes its adjusted `intervalConfidence`. An interrupted, undecided run reports descriptive counts. [Monitoring profile and calibration](performance/statistical-guidance.md#coverage-monitoring)
+
 ## Validation
 
 The [roadmap](roadmap.md#4-define-how-confidence-and-coverage-are-measured) records the multi-binding calibration, the fixed-sample interval tests, and a CPU benchmark. Earlier [evidence studies](evidence/README.md) record the sampling and inference methods in use when they ran.

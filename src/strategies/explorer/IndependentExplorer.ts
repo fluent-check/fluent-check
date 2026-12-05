@@ -7,6 +7,7 @@ import type {BoundTestCase} from '../types.js'
 import {NestedLoopExplorer} from './NestedLoopExplorer.js'
 import {recordArbitrarySample} from './recordArbitrarySample.js'
 import type {ExplorationBudget, ExplorationResult, ProgressCallback} from './types/index.js'
+import {coverageDecisionAtLook, coveragePlan} from '../../statisticsCoverage.js'
 
 export class IndependentExplorer<Rec extends {}> extends NestedLoopExplorer<Rec> {
   constructor(private readonly mode: 'confidence' | 'coverage') { super() }
@@ -34,6 +35,13 @@ export class IndependentExplorer<Rec extends {}> extends NestedLoopExplorer<Rec>
     const minimum = coverage ? undefined : budget.minConfidence
     const maxTests = Math.min(budget.maxTests, budget.maxIterations ?? Infinity)
     const limit = minimum === undefined ? maxTests : budget.maxIterations ?? maxTests
+    const coverageOptions = budget.coverage
+    const tally = state.coverage
+    const plan = coverage && coverageOptions !== undefined && tally !== undefined
+      ? coveragePlan(coverageOptions, limit, tally.thresholds.length) : undefined
+    const lookInterval = plan?.lookInterval
+    let completedLooks = 0
+    let coverageDecided = false
     const interval = budget.confidenceCheckInterval ?? 100
     const passRateThreshold = budget.passRateThreshold ?? 0.999
     const logThreshold = Math.log(passRateThreshold)
@@ -78,6 +86,16 @@ export class IndependentExplorer<Rec extends {}> extends NestedLoopExplorer<Rec>
         }
       }
 
+      if (lookInterval !== undefined && tally !== undefined && plan !== undefined &&
+          state.testsRun < limit && state.testsRun % lookInterval === 0) {
+        completedLooks++
+        const decision = coverageDecisionAtLook(tally.thresholds, tally.byTarget, state.testsRun, plan.perIntervalError)
+        if (decision === 'missed' || (decision === 'met' && state.testsPassed + state.testsFailed > 0)) {
+          coverageDecided = true
+          break
+        }
+      }
+
       if ((target !== undefined && state.testsPassed >= targetPasses && state.testsRun % interval === 0) ||
           (minimum !== undefined && state.testsRun >= maxTests && state.testsPassed >= minimumPasses)) {
         stopReason = 'confidence-reached'
@@ -87,14 +105,18 @@ export class IndependentExplorer<Rec extends {}> extends NestedLoopExplorer<Rec>
 
     const exhausted = state.testsPassed === 0 || (hasConfidenceGoal
       ? state.testsPassed < targetPasses && (state.testsRun < maxTests || state.testsPassed < minimumPasses)
-      : state.testsRun < limit)
+      : state.testsRun < limit && !coverageDecided)
     const result = counterexample !== undefined ? ctx.results.failed(counterexample)
       : exhausted ? ctx.results.exhausted()
         : ctx.results.passed()
     if (coverage) {
-      const counts = state.coverage?.byTarget
-      const inference = state.testsRun === limit && limit > 0 && counts !== undefined
-        ? {coverageHits: counts.map(count => count.generated)} : {}
+      const reachedCap = state.testsRun === limit && limit > 0
+      const inference = {
+        ...((reachedCap || coverageDecided) && tally !== undefined && {
+          coverageHits: tally.byTarget.map(count => count.generated)
+        }),
+        ...(plan !== undefined && {coverageInference: {...plan, completedLooks: completedLooks + Number(reachedCap)}})
+      }
       return this.withDetailedStats({...result, ...inference}, ctx)
     }
 

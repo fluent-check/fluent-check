@@ -79,4 +79,8 @@ export interface CoverageCheckOptions extends CheckOptions {
   confidence?: number
   /** Keep the coverage verdict in the result on confirmed misses when false (default true). */
   throwOnMiss?: boolean
+  /** Inspect at multiples of this interval and at the cap, with an error allowance across all looks. */
+  lookInterval?: number
+  /** Also control the joint coverage of all reported category intervals. */
+  simultaneous?: boolean
 }

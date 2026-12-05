@@ -119,6 +119,57 @@ function coverage() {
     timings: measure(arms, checks)}))
 }
 
-const workloads = {confidence, coverage}
-assert.ok(Object.hasOwn(workloads, mode), 'Choose the confidence or coverage workload')
+function monitor() {
+  const cap = 256
+  const alpha = 0.05
+  function reference(inputs, every) {
+    const tail = alpha / (2 * Math.ceil(cap / every))
+    let hits = 0
+    for (const [index, hit] of inputs.entries()) {
+      if (hit) hits++
+      const trials = index + 1
+      if (trials % every !== 0 && trials !== cap) continue
+      // Enumerate the Binomial(n, 1/2) mass independently of either library's interval code.
+      let mass = 2 ** -trials
+      let upper = 0
+      let lower = 0
+      for (let k = 0; k <= trials; k++) {
+        if (k >= hits) upper += mass
+        if (k <= hits) lower += mass
+        mass *= (trials - k) / (k + 1)
+      }
+      if (upper <= tail) return {trials, status: 'met'}
+      if (lower < tail) return {trials, status: 'missed'}
+    }
+    return {trials: cap, status: 'inconclusive'}
+  }
+  const fluentRun = (library, values, every) => {
+    const strategy = library.strategy().withSampleSize(cap).withRandomGenerator(() => {
+      let i = 0
+      return () => values[i++] ? 0.1 : 0.9
+    })
+    const scenario = library.scenario().config(strategy).forall('x', library.boolean())
+      .cover(50, ({x}) => x, 'positive').then(() => true)
+    return seed => scenario.checkCoverage({seed, throwOnMiss: false, lookInterval: every})
+  }
+  const nativeValues = (values, seed) => fast.sample(fast.boolean(), {examples: values, numRuns: cap, seed})
+  const alternating = Array.from({length: cap}, (_, index) => index % 2 === 0)
+  for (const values of [alternating, Array(cap).fill(false), Array(cap).fill(true)]) {
+    const outcome = fluentRun(fc, values, 1)(42)
+    const expected = reference(nativeValues(values, 42), 1)
+    assert.deepEqual({trials: outcome.statistics.testsRun, status: outcome.statistics.coverageResults[0].status}, expected)
+    console.log(JSON.stringify({monitor: expected, plannedLooks: outcome.statistics.coverageInference.plannedLooks,
+      perIntervalError: outcome.statistics.coverageInference.perIntervalError}))
+  }
+  const checks = 40
+  const arms = [{label: 'fluent-check fixed', run: fluentRun(fc, alternating)},
+    {label: 'fluent-check every draw', run: fluentRun(fc, alternating, 1)},
+    {label: 'fast-check samples and exact reference', run: seed => reference(nativeValues(alternating, seed), 1)}]
+  if (baseline !== undefined) arms.unshift({label: 'fluent-check monitoring baseline', run: fluentRun(baseline, alternating, 1)})
+  console.log(JSON.stringify({mode, runtime: process.version, fastCheckVersion: fast.__version,
+    checksPerBatch: checks, drawsPerBatch: cap * checks, timings: measure(arms, checks)}))
+}
+
+const workloads = {confidence, coverage, monitor}
+assert.ok(Object.hasOwn(workloads, mode), 'Choose confidence, coverage, or monitor')
 workloads[mode]()

@@ -56,7 +56,7 @@ export function prepareCheckExecution<Rec extends {}>(
 
   const explorationBudget: ExplorationBudget = {
     maxTests: factory.configuration.sampleSize ?? 1000,
-    ...(executionConfig.coverage !== undefined && {collectCoverage: true}),
+    ...(executionConfig.coverage !== undefined && {coverage: executionConfig.coverage}),
     ...(factory.configuration.targetConfidence !== undefined && {
       targetConfidence: factory.configuration.targetConfidence
     }),

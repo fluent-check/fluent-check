@@ -17,6 +17,17 @@ export interface CoverageObservations {
   readonly byTarget: readonly CoverageCounts[]
 }
 
+export interface CoverageInference {
+  readonly method: 'fixed-budget' | 'planned-looks'
+  readonly drawLimit: number
+  readonly lookInterval?: number
+  readonly plannedLooks: number
+  readonly completedLooks: number
+  readonly simultaneous: boolean
+  /** Two-sided error allowance for one category at one look. */
+  readonly perIntervalError: number
+}
+
 /**
  * Coverage verification result for a single coverage requirement.
  */
@@ -35,6 +46,8 @@ export interface CoverageResult {
   confidenceInterval: [number, number]
   /** The confidence level used (default 0.95) */
   confidence: number
+  /** Confidence level of this interval after adjustment for looks and simultaneous targets. */
+  intervalConfidence?: number
   /** Breakdown of observations in this category, when the explorer tracked coverage. */
   counts?: CoverageCounts
   /** Whether the generated frequency interval comes from an eligible statistical sample. */
@@ -213,6 +226,7 @@ export interface FluentStatistics {
   /** Counts per declared coverage target from a completed fixed-budget sample. */
   coverageHits?: readonly number[]
   coverageObservations?: CoverageObservations
+  coverageInference?: CoverageInference
   /** Per-arbitrary statistics (optional, requires withDetailedStatistics()) */
   arbitraryStats?: Record<string, ArbitraryStatistics>
   /** Event counts (optional, tracked when fc.event() is used) */

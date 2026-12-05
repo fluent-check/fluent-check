@@ -16,6 +16,7 @@ export type {
   CoverageResult,
   CoverageCounts,
   CoverageObservations,
+  CoverageInference,
   LogLevel,
   LogEntry,
   Logger,

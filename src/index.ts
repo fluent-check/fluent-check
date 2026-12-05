@@ -92,6 +92,7 @@ export {
   type ConfidenceReport,
   type CoverageCounts,
   type CoverageObservations,
+  type CoverageInference,
   type CoverageResult,
   type ArbitraryStatistics,
   type DistributionStatistics,

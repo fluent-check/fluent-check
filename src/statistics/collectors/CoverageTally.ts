@@ -9,6 +9,7 @@ export class CoverageTally {
   #evaluated = false
   readonly totals = emptyCounts()
   readonly byTarget: ReturnType<typeof emptyCounts>[] = []
+  readonly thresholds: number[] = []
   readonly #coverSlots = new Map<CoverNode<never>, number>()
   readonly #tableSlots = new Map<CoverTableNode<never>, ReadonlyMap<string, number>>()
 
@@ -16,8 +17,12 @@ export class CoverageTally {
     for (const node of nodes) {
       if (node.type === 'cover') {
         this.#coverSlots.set(node, this.byTarget.push(emptyCounts()) - 1)
+        this.thresholds.push(node.requiredPercentage)
       } else if (node.type === 'coverTable') {
-        const slots = new Map(Object.keys(node.categories).map(label => [label, this.byTarget.push(emptyCounts()) - 1]))
+        const slots = new Map(Object.entries(node.categories).map(([label, threshold]) => {
+          this.thresholds.push(threshold)
+          return [label, this.byTarget.push(emptyCounts()) - 1]
+        }))
         this.#tableSlots.set(node, slots)
       }
     }

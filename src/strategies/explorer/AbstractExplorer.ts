@@ -83,7 +83,7 @@ export abstract class AbstractExplorer<Rec extends {}> implements Explorer<Rec> 
     progressCallback: ProgressCallback | undefined
   ): TraversalContext<Rec> {
     const state = createExplorationState()
-    if (budget.collectCoverage === true) state.coverage = new CoverageTally(executableScenario.nodes)
+    if (budget.coverage !== undefined) state.coverage = new CoverageTally(executableScenario.nodes)
     const evaluator = this.createEvaluator(
       executableScenario.nodes, property, statisticsContext, progressCallback, state, budget
     )

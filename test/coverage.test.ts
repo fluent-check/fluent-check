@@ -2,7 +2,7 @@ import * as fc from '../src/index'
 import {it, describe} from 'mocha'
 import {expect} from 'chai'
 import {wilsonScoreInterval} from '../src/statistics'
-import {verifyCoverage} from '../src/statisticsCoverage.js'
+import {coverageDecisionAtLook, verifyCoverage} from '../src/statisticsCoverage.js'
 import {
   scenarioWithSampleSize,
   getCoverageResults,
@@ -305,6 +305,97 @@ describe('Coverage Requirements', () => {
   })
 
   describe('coverage satisfaction logic', () => {
+    it('stops at planned looks and splits error across simultaneous targets', () => {
+      const scenario = scenarioWithSampleSize(95).forall('x', fc.constant(true))
+        .cover(50, ({x}) => x, 'first').cover(50, ({x}) => x, 'overlap').then(() => true)
+      const fixed = scenario.checkCoverage({seed: 42})
+      const monitored = scenario.checkCoverage({seed: 42, lookInterval: 10, simultaneous: true})
+      expect(fixed.statistics.testsRun).to.equal(95)
+      expect(monitored.statistics.testsRun).to.equal(10)
+      expect(monitored.outcome).to.equal('sampled-pass')
+      expect(monitored.statistics.coverageInference).to.deep.include({method: 'planned-looks',
+        plannedLooks: 10, completedLooks: 1, drawLimit: 95, lookInterval: 10, simultaneous: true})
+      expect(monitored.statistics.coverageInference?.perIntervalError).to.be.closeTo(0.05 / 20, 1e-15)
+      expect(monitored.statistics.coverageResults?.map(target => target.status)).to.deep.equal(['met', 'met'])
+      expect(monitored.statistics.coverageResults?.[0]?.intervalConfidence).to.be.closeTo(1 - 0.05 / 20, 1e-15)
+      expect(fc.FluentReporter.formatStatistics(monitored.statistics)).to.include('1/10 looks')
+    })
+
+    it('includes the final partial look and preserves a counterexample already found at an early miss', () => {
+      let value = false
+      const alternating = fc.scenario().config(fc.strategy().withSampleSize(23)
+        .withRandomGenerator(() => () => { value = !value; return value ? 0.1 : 0.9 }))
+        .forall('x', fc.boolean()).cover(50, ({x}) => x, 'half').then(() => true)
+        .checkCoverage({lookInterval: 10})
+      expect(alternating.statistics.testsRun).to.equal(23)
+      expect(alternating.statistics.coverageInference).to.deep.include({plannedLooks: 3, completedLooks: 3})
+      expect(alternating.statistics.coverageResults?.[0]?.status).to.equal('inconclusive')
+
+      const failed = scenarioWithSampleSize(95).forall('x', fc.constant(1))
+        .cover(20, () => false, 'absent').then(() => false)
+        .checkCoverage({lookInterval: 10, throwOnMiss: false})
+      expect(failed.statistics.testsRun).to.equal(30)
+      expect(failed.statistics.coverageInference?.completedLooks).to.equal(3)
+      expect(failed.statistics.coverageResults?.[0]?.status).to.equal('missed')
+      expect(failed.evidence).to.deep.equal({kind: 'counterexample', bindings: {x: 1}})
+    })
+
+    it('does not certify an incomplete look or nested sampling', () => {
+      class FiveDraws extends fc.Arbitrary<number> {
+        size() { return {type: 'exact', value: 1} as const }
+        pick(generator: () => number) {
+          return generator() < 0.5 ? {value: 0, original: 0} : undefined
+        }
+        canGenerate() { return true }
+      }
+      const incomplete = fc.scenario().config(fc.strategy().withSampleSize(100)
+        .withRandomGenerator(() => { let count = 0; return () => ++count <= 5 ? 0.1 : 0.9 }))
+        .forall('x', new FiveDraws()).cover(80, () => true, 'only').then(() => true)
+        .checkCoverage({lookInterval: 10})
+      expect(incomplete.statistics.coverageInference?.completedLooks).to.equal(0)
+      expect(incomplete.statistics.coverageResults?.[0]).to.deep.include({basis: 'descriptive', status: 'inconclusive',
+        counts: {generated: 5, eligible: 5, evaluated: 5}})
+
+      const nested = fc.scenario().config(fc.strategy().withSampleSize(100).withNestedExploration())
+        .forall('x', fc.constant(0)).cover(50, () => true, 'only').then(() => true)
+        .checkCoverage({lookInterval: 10})
+      expect(nested.statistics.coverageInference).to.equal(undefined)
+      expect(nested.statistics.coverageResults?.[0]?.basis).to.equal('descriptive')
+      expect(() => scenarioWithSampleSize(100).checkCoverage({lookInterval: 0})).to.throw(RangeError)
+    })
+
+    it('bounds each probability of crossing under the null across all looks by exact enumeration', () => {
+      const limit = 40
+      const every = 4
+      const threshold = 0.3
+      const alpha = 0.05
+      const levels = limit / every
+      const scenario = fc.scenario().forall('x', fc.constant(0)).cover(30, () => true, 'boundary').buildScenario()
+      const inference = {method: 'planned-looks', drawLimit: limit, plannedLooks: levels, completedLooks: 0,
+        simultaneous: false, perIntervalError: alpha / levels} as const
+      let paths = [1]
+      let met = 0
+      let missed = 0
+      for (let trials = 1; trials <= limit; trials++) {
+        paths = Array.from({length: trials + 1}, (_, hits) =>
+          (paths[hits - 1] ?? 0) * threshold + (paths[hits] ?? 0) * (1 - threshold))
+        if (trials % every !== 0) continue
+        for (const [hits, probability] of paths.entries()) {
+          const result = verifyCoverage(scenario, {testsRun: trials, testsPassed: trials, testsDiscarded: 0,
+            executionTimeMs: 0, coverageHits: [hits], coverageInference: inference}).coverageResults[0]
+          expect(coverageDecisionAtLook([30], [{generated: hits, eligible: hits, evaluated: hits}],
+            trials, inference.perIntervalError)).to.equal(result?.status)
+          if (result?.status === 'met') met += probability
+          else if (result?.status === 'missed') missed += probability
+          else continue
+          paths[hits] = 0
+        }
+      }
+      expect(met).to.be.within(0.001, alpha / 2)
+      expect(missed).to.be.within(0.001, alpha / 2)
+      expect(paths.reduce((sum, p) => sum + p, met + missed)).to.be.closeTo(1, 1e-12)
+    })
+
     it('keeps both interval tails within their error allowance at the binomial boundary', () => {
       const trials = 100
       const rate = 0.1

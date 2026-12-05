@@ -407,10 +407,16 @@ export class FluentCheck<
    */
   checkCoverage(options: CoverageCheckOptions = {}): FluentResult<Rec, Inputs> {
     const confidence = coverageConfidence(options)
+    const {lookInterval, simultaneous} = options
+    if (lookInterval !== undefined && (!Number.isSafeInteger(lookInterval) || lookInterval < 1)) {
+      throw new RangeError('Coverage lookInterval must be a positive safe integer')
+    }
     const scenario = this.buildScenario()
     const config = this.#resolveExecutionConfig(this.pathFromRoot())
     const hasRequirements = scenario.nodes.some(node => node.type === 'cover' || node.type === 'coverTable')
-    const result = runCheck<Rec, Inputs>(scenario, {...config, ...(hasRequirements && {coverage: {confidence}})}, options)
+    const coverage = {confidence, ...(lookInterval !== undefined && {lookInterval}),
+      ...(simultaneous !== undefined && {simultaneous})}
+    const result = runCheck<Rec, Inputs>(scenario, {...config, ...(hasRequirements && {coverage})}, options)
     if (options.throwOnMiss !== false) result.assertCoverage({allowInconclusive: true})
     return result
   }

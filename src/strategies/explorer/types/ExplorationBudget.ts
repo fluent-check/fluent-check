@@ -1,9 +1,11 @@
+import type {VerifyCoverageOptions} from '../../../statisticsCoverage.js'
+
 /**
  * Budget constraints for exploration.
  */
 export interface ExplorationBudget {
   /** Track coverage stage counts during exploration. */
-  readonly collectCoverage?: boolean
+  readonly coverage?: VerifyCoverageOptions
   /**
    * Maximum number of property evaluations.
    */

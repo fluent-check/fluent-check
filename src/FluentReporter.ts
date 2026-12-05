@@ -174,12 +174,20 @@ export class FluentReporter extends Error {
     const rows = (statistics.coverageResults ?? []).map(result => {
       const {counts, confidenceInterval: [lower, upper], confidence, basis} = result
       const interval = basis === 'descriptive' ? 'descriptive'
-        : `${this.percent(confidence)} interval ${this.percent(lower / 100)} to ${this.percent(upper / 100)}`
+        : `${this.percent(result.intervalConfidence ?? confidence)} interval ` +
+          `${this.percent(lower / 100)} to ${this.percent(upper / 100)}`
       const frequency = `${this.percent(result.observedPercentage / 100)} / target ${result.requiredPercentage}% (${interval})`
       return [result.label, result.status, count(counts?.generated, totals?.generated),
         count(counts?.eligible, totals?.eligible), count(counts?.evaluated, totals?.evaluated), frequency]
     })
     return {headers, rows}
+  }
+
+  private static coveragePlanSummary(statistics: FluentStatistics): string | undefined {
+    const plan = statistics.coverageInference
+    return plan === undefined ? undefined : `${plan.method}, ${plan.completedLooks}/${plan.plannedLooks} looks, ` +
+      `draw cap ${plan.drawLimit}, error per interval ${this.percent(plan.perIntervalError)}` +
+      (plan.simultaneous ? ', simultaneous across targets' : ' per target')
   }
 
   private static formatText(
@@ -212,7 +220,10 @@ export class FluentReporter extends Error {
     }
     if (statistics.coverageResults !== undefined && statistics.coverageResults.length > 0) {
       const {headers, rows} = this.coverageTable(statistics)
-      lines.push('\nCoverage:', `  ${headers.join(' | ')}`, ...rows.map(row => `  ${row.join(' | ')}`))
+      const plan = this.coveragePlanSummary(statistics)
+      lines.push('\nCoverage:')
+      if (plan !== undefined) lines.push(`  ${plan}`)
+      lines.push(`  ${headers.join(' | ')}`, ...rows.map(row => `  ${row.join(' | ')}`))
     }
 
     if (this.hasKeys(statistics.labels)) {
@@ -342,7 +353,10 @@ export class FluentReporter extends Error {
     }
     if (statistics.coverageResults !== undefined && statistics.coverageResults.length > 0) {
       const {headers, rows} = this.coverageTable(statistics)
-      blocks.push(md.heading('Coverage', {level: 3}), md.table(headers, rows))
+      const plan = this.coveragePlanSummary(statistics)
+      blocks.push(md.heading('Coverage', {level: 3}))
+      if (plan !== undefined) blocks.push(plan)
+      blocks.push(md.table(headers, rows))
     }
 
     // Labels section

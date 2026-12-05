@@ -28,6 +28,19 @@ The timed workload processes 40,000 fixture draws per batch. The fast-check arm 
 
 The profiles put precondition exceptions and asynchronous statistics context among the largest costs. Coverage bookkeeping runs only for a coverage check, and compiles the table category offsets once per traversal. Generated frequency uses the same declaration counts for the report and interval, even when another classification reuses its label.
 
+## Coverage monitoring
+
+The fixed cap is 256 draws. With a look after every draw, the requested 5% error allowance becomes `0.05 / 256` per two-sided interval. All-hit and zero-hit sequences reach a verdict at draw 14 for a 50% target. An alternating sequence reaches the cap inconclusive. The harness feeds the same inputs to fast-check `sample()` and checks the same stopping points with independent binomial probability accumulation. A separate unit test sums first-crossing probabilities exactly at the null boundary, accounting for earlier decisions.
+
+The first monitoring profile computed two inverse beta functions per look. The shipped path evaluates binomial tails at the declared thresholds and computes the interval to verify a potential stop and to produce the final report. This preserves the stopping points in the benchmark. Median process CPU milliseconds for batches of 40 complete, 256-draw boundary checks follow.
+
+| Runtime | Invert intervals at every look | Check binomial tails first | Fixed sample | fast-check and exact reference |
+| --- | ---: | ---: | ---: | ---: |
+| Node 26.13.1 | 20.5 | 11.4 | 5.8 | 3.8 |
+| Node 24.23.0 | 18.8 | 11.3 | 6.0 | 3.1 |
+
+The fast-check arm samples the same fixture and runs the external binomial oracle. The FluentCheck arms retain stage counts, intervals, and the property result. The fixed arm checks one interval when the sample is complete. Less frequent planned looks do less work and spend more of the error allowance at each look.
+
 ## Reproduce
 
 From the repository root, install the locked dependencies with `npm ci` and prepare the pinned comparison package and baseline build.
@@ -43,4 +56,6 @@ node --cpu-prof --cpu-prof-dir="$baseline" --import tsx scripts/benchmark-statis
   confidence "$comparison_dir" "$baseline/dist/index.js"
 node --cpu-prof --cpu-prof-dir="$baseline" --import tsx scripts/benchmark-statistical-guidance.mjs \
   coverage "$comparison_dir" "$baseline/dist/index.js"
+node --cpu-prof --cpu-prof-dir="$baseline" --import tsx scripts/benchmark-statistical-guidance.mjs \
+  monitor "$comparison_dir"
 ```
