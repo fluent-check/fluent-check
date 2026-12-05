@@ -22,7 +22,7 @@ FluentCheck offers a powerful yet intuitive approach to property testing:
 
 - **Fluent API**: Write tests in a natural, readable style
 - **Strong Type Safety**: Leverages TypeScript's type system for excellent IDE support
-- **Smart Shrinking**: Automatically find the smallest failing examples
+- **Smart Shrinking**: Search for simpler failing examples
 - **Statistical Confidence**: Measure the statistical significance of your tests
 - **Customizable Strategies**: Tailor testing approach to your specific needs
 - **Composable Arbitraries**: Build complex test data from simple components
@@ -37,9 +37,16 @@ FluentCheck offers a powerful yet intuitive approach to property testing:
 
 ## Installation
 
+Build an installable tarball from `main`.
+
 ```bash
-npm install fluent-check
+git clone --branch main https://github.com/fluent-check/fluent-check.git
+cd fluent-check
+npm ci
+npm pack
 ```
+
+In your project, run `npm install /path/to/fluent-check/fluent-check-1.0.0.tgz`, using the filename printed by `npm pack`. [Release workflow](docs/actions.md)
 
 ## Basic Usage
 
