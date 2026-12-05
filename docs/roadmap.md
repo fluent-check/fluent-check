@@ -30,6 +30,18 @@ A second solver propagates precedence through contiguous integer windows and con
 
 For performance work within these milestones, profile the affected workload and compare builds at equal evaluation budgets on both supported runtimes. Use the existing benchmark suite to detect changes to ordinary sampling, exact search, shrinking, coverage, and replay. Keep broader stateful testing on the research backlog. Keep shrink prioritization opt-in and use the adversarial filter suite to judge any future Monte Carlo Tree Search experiment. [Runner benchmarks](performance/runner-profile.md) · [Stateful testing issue](https://github.com/fluent-check/fluent-check/issues/527) · [Shrink prioritization study](research/shrink-candidate-prioritization.md#equal-budget-experiment)
 
+### 5. Report what a statistical check established
+
+Use the same sample-size calculation in the planner and independent first-failure runner. A 99.9% pass-rate claim at 95% confidence requires 2,995 valid passes. With 1,000 valid passes and no failures, report an upper failure-rate bound of about 0.299% and the remaining 1,995 valid passes. Show the tested threshold, draw limit, discards, stop reason, and whether the requested evidence was obtained. Preserve the structured inference and the separate Bayesian interval in console and JSON. Check exact stopping boundaries and large sample-size requests against an independent calculation. [Confidence contract](statistical-confidence.md)
+
+### 6. Explain coverage gaps and support planned monitoring
+
+Report how many generated cases reached each category, how many passed preconditions, and how many reached the assertions. A category can meet its generated-frequency target when every matching case is discarded. Preserve the property outcome and coverage report together when a target misses, and let a CI consumer choose whether to require a conclusive result. Keep the fixed-budget check as the default. For optional interval-based monitoring, account for all planned looks and offer simultaneous intervals when the report makes a joint claim about several targets. Calibrate these modes on exact binomial fixtures and compare at equal draw budgets with fast-check. [Coverage contract](statistical-confidence.md#coverage-targets)
+
+### 7. Turn coverage gaps into targeted checks
+
+Measure how often broad tree sampling reaches the locally ordered family. Use the coverage report to give that family a separate search budget and keep a replayable counterexample. Report broad coverage and targeted discovery separately. Compare equal inputs and equal budgets with fast-check's category statistics and run details, including predicate calls, generation work where available, and report overhead. [Tree comparison](research/fast-check-ports.md#recursive-search-trees)
+
 ## Delivered work and measurements
 
 The initial work made outcomes trustworthy, improved ordinary property tests, and validated bounded quantified search on real workloads. The first milestones use the behavior observed at `827e1af`. The follow-up milestones review those changes against `1c3cca9`. The [library comparison](fluentcheck-comparison.md) contains the runnable probes.
