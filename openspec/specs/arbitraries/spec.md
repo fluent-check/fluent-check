@@ -581,3 +581,11 @@ An arbitrary that supports exact enumeration SHALL provide a restartable iterabl
 #### Scenario: Empty product
 - **WHEN** a tuple or record has an empty component
 - **THEN** its exact enumeration SHALL be empty
+
+### Requirement: Narrowing Filter Inference
+
+The system SHALL propagate narrowed generated value types from filter type guards.
+
+#### Scenario: Narrow a generated union
+- **WHEN** `filter` or `suchThat` accepts a type predicate
+- **THEN** the result SHALL infer the accepted subtype and preserve its estimated-size API
