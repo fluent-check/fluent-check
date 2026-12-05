@@ -1,6 +1,7 @@
 import {describe, it} from 'mocha'
 import {expect} from 'chai'
 import * as fc from '../src/index.js'
+import type {ExactSize, FluentPick} from '../src/arbitraries/types.js'
 
 describe('Exhaustive exploration', () => {
   it('agrees with truth-table reduction for all three-binding quantifier orders', () => {
@@ -72,6 +73,85 @@ describe('Exhaustive exploration', () => {
     expect(result.reason).to.equal('non-enumerable-domain')
   })
 
+  it('refuses a real range even when both endpoints are integers', () => {
+    const real = fc.real(0, 2)
+    expect(real.pick(() => 0.75)?.value).to.equal(1.5)
+    expect(real.enumerate()).to.equal(undefined)
+    expect(fc.tuple(fc.boolean(), real).enumerate()).to.equal(undefined)
+    expect(fc.union(fc.constant(0), real).enumerate()).to.equal(undefined)
+    const result = fc.scenario().config(fc.strategy().withExhaustive())
+      .forall('value', real.map(x => ({x}))).then(({value}) => Number.isInteger(value.x)).check()
+    expect(result).to.include({outcome: 'exhausted', reason: 'non-enumerable-domain'})
+    expect(result.statistics.testsRun).to.equal(0)
+  })
+
+  it('enumerates structured domains in component order with restartable provenance', () => {
+    const item = fc.record({
+      key: fc.tuple(fc.oneof([undefined, 'id']), fc.integer(0, 1).map(x => x + 10)),
+      available: fc.union(fc.constant(false), fc.constant(true))
+    })
+    const domain = item.enumerate()
+    if (domain === undefined) throw new Error('Expected an enumerable record')
+    const expected = [undefined, 'id'].flatMap(key => [10, 11].flatMap(id => [false, true].map(available => ({
+      key: [key, id], available
+    }))))
+
+    const first = [...domain]
+    expect(first.map(pick => pick.value)).to.deep.equal(expected)
+    expect(first[0]?.original).to.deep.equal({key: [0, 0], available: false})
+    expect(first.every(pick => item.canGenerate(pick))).to.equal(true)
+    expect([...domain]).to.deep.equal(first)
+
+    const start = fc.scenario().config(fc.strategy().withSampleSize(8).withExhaustive())
+    const result = start.forall('item', item).then(({item}) => item.key[0] !== 'id' || item.key[1] !== 11).check()
+    expect(result.outcome).to.equal('counterexample')
+    expect(result.example.item).to.deep.equal({key: ['id', 11], available: false})
+    expect(result.statistics.testsRun).to.equal(7)
+  })
+
+  it('closes every open component when a product search decides its first case', () => {
+    let generated = 0
+    let closed = 0
+    class CountingRange extends fc.Arbitrary<number> {
+      override size(): ExactSize { return {type: 'exact', value: 1_000_000} }
+      override pick(generator: () => number) { return {value: Math.floor(generator() * 1_000_000)} }
+      override canGenerate({value}: FluentPick<number>) { return value >= 0 && value < 1_000_000 }
+      override enumerate() {
+        const observe = () => { generated++ }
+        return {
+          *[Symbol.iterator]() {
+            try {
+              for (let value = 0; value < 1_000_000; value++) {
+                observe()
+                yield {value}
+              }
+            } finally { closed++ }
+          }
+        }
+      }
+    }
+
+    const result = fc.scenario().config(fc.strategy().withSampleSize(1).withExhaustive())
+      .forall('item', fc.tuple(new CountingRange(), new CountingRange())).then(() => false).check()
+    expect(result).to.include({outcome: 'counterexample'})
+    expect(result.statistics.testsRun).to.equal(1)
+    expect(generated).to.equal(2)
+    expect(closed).to.equal(2)
+  })
+
+  it('keeps an explicitly declared prototype-named field in both sampled and enumerated records', () => {
+    const item = fc.record({['__proto__']: fc.constant(undefined), value: fc.constant(42)})
+    const enumerated = item.enumerate()
+    if (enumerated === undefined) throw new Error('Expected an enumerable record')
+    const picks = [item.pick(() => 0), ...enumerated]
+    for (const pick of picks) {
+      if (pick === undefined) throw new Error('Expected a record pick')
+      expect(Object.hasOwn(pick.value, '__proto__')).to.equal(true)
+      expect(Object.getPrototypeOf(pick.value)).to.equal(Object.prototype)
+      expect(item.canGenerate(pick)).to.equal(true)
+    }
+  })
+
   it('handles empty and discarded domains without inventing evaluations', () => {
     const start = fc.scenario().config(fc.strategy().withExhaustive())
     const universal = start.forall('value', fc.empty()).then(() => false).check()
@@ -85,11 +165,18 @@ describe('Exhaustive exploration', () => {
     expect(discarded.statistics.testsDiscarded).to.equal(1)
   })
 
-  it('limits traversal work even when an empty inner domain produces no leaf evaluations', () => {
+  it('decides an empty inner domain without revisiting the outer domain', () => {
+    let generated = 0
+    const wide = fc.integer().map(value => { generated++; return value })
+    generated = 0
     const result = fc.scenario().config(fc.strategy().withExhaustive().withSampleSize(2))
-      .exists('x', fc.integer()).exists('y', fc.empty()).then(() => true).check()
-    expect(result.outcome).to.equal('exhausted')
-    expect(result.reason).to.equal('budget-exhausted')
+      .exists('x', wide).exists('y', fc.empty()).then(() => true).check()
+    expect(result.outcome).to.equal('proven-fail')
     expect(result.statistics.testsRun).to.equal(0)
+    expect(generated).to.equal(1)
+    const vacuous = fc.scenario().config(fc.strategy().withExhaustive().withSampleSize(1))
+      .exists('x', fc.integer(10, 20)).forall('y', fc.empty()).then(() => false).check()
+    expect(vacuous.outcome).to.equal('proven-pass')
+    expect(vacuous.example).to.deep.equal({x: 10})
   })
 })

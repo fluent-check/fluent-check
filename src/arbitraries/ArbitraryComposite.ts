@@ -1,4 +1,5 @@
 import {Arbitrary} from './internal.js'
+import {enumerableComponents} from './enumeration.js'
 import type {FluentPick, NonEmptyArray} from './types.js'
 import type {HashFunction, EqualsFunction} from './Arbitrary.js'
 import {combineArbitrarySizes} from './util.js'
@@ -58,6 +59,16 @@ export class ArbitraryComposite<A> extends Arbitrary<A> {
 
   override cornerCases(): FluentPick<A>[] {
     return this.arbitraries.flatMap(a => a.cornerCases())
+  }
+
+  override enumerate(): Iterable<FluentPick<A>> | undefined {
+    const domains = enumerableComponents(this.arbitraries)
+    if (domains === undefined) return undefined
+    return {
+      *[Symbol.iterator]() {
+        for (const domain of domains) yield* domain
+      }
+    }
   }
 
   override shrink(initial: FluentPick<A>) {

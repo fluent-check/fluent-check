@@ -45,6 +45,7 @@ export class ExhaustiveExplorer<Rec extends {}> extends NestedLoopExplorer<Rec> 
     }
     const testCase = picks as BoundTestCase<Rec>
     const timedOut = () => budget.maxTime !== undefined && Date.now() - ctx.state.startTime > budget.maxTime
+    let emptySuffix = false
 
     const visit = (index: number): boolean | undefined => {
       const domain = domains[index]
@@ -60,7 +61,9 @@ export class ExhaustiveExplorer<Rec extends {}> extends NestedLoopExplorer<Rec> 
       const {binding, values} = domain
       const target = binding.type === 'exists'
       let inconclusive = false
+      let nonEmpty = false
       for (const pick of values) {
+        nonEmpty = true
         if (visits >= maxVisits || timedOut()) {
           ctx.state.budgetExceeded = true
           return undefined
@@ -71,10 +74,13 @@ export class ExhaustiveExplorer<Rec extends {}> extends NestedLoopExplorer<Rec> 
           recordArbitrarySample(statisticsContext, binding.name, pick.value, binding.arbitrary)
         }
         const holds = visit(index + 1)
+        // An empty domain makes the suffix constant for every assignment to the preceding bindings.
+        if (emptySuffix) return holds
         if (holds === target) return target
         if (ctx.state.budgetExceeded) return undefined
         if (holds === undefined) inconclusive = true
       }
+      emptySuffix = !nonEmpty
       return inconclusive ? undefined : !target
     }
 

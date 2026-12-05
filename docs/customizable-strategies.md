@@ -47,7 +47,7 @@ fc.scenario()
 
 ## Finite-domain search
 
-`withExhaustive()` supports safe integer ranges, booleans, constants, `oneof`, mapped enumerable domains, and `empty()`. Custom arbitraries can provide `enumerate()`, a restartable iterable of `FluentPick` values that covers the generator's domain. The runner takes `withSampleSize(n)` as its predicate-evaluation limit and also bounds binding visits. It evaluates quantifiers in declaration order.
+`withExhaustive()` supports safe integer ranges, booleans, constants, `oneof`, mapped enumerable domains, and `empty()`. It also supports tuples, records, and unions of those domains. Custom arbitraries can provide `enumerate()`, a restartable iterable of `FluentPick` values that covers the generator's domain. Real ranges with distinct endpoints require sampling. The runner takes `withSampleSize(n)` as its predicate-evaluation limit and also bounds binding visits. It evaluates quantifiers in declaration order and stops traversing a suffix once an empty domain decides it.
 
 ```typescript
 const result = fc.scenario()

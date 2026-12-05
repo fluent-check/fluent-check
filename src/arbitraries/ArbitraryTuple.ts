@@ -1,6 +1,7 @@
 import type {FluentPick} from './types.js'
 import type {HashFunction, EqualsFunction} from './Arbitrary.js'
 import {Arbitrary} from './internal.js'
+import {enumerableComponents, enumerateProduct} from './enumeration.js'
 import {combineArbitrarySizes, FNV_OFFSET_BASIS, mix} from './util.js'
 import * as fc from './index.js'
 
@@ -40,9 +41,18 @@ export class ArbitraryTuple<U extends Arbitrary<any>[], A = UnwrapArbitrary<U>> 
     }))), [{value: [] as unknown[], original: [] as unknown[]}]) as FluentPick<A>[]
   }
 
+  override enumerate(): Iterable<FluentPick<A>> | undefined {
+    const domains = enumerableComponents<unknown>(this.arbitraries)
+    if (domains === undefined) return undefined
+    return enumerateProduct(domains, picks => ({
+      value: picks.map(pick => pick.value) as A,
+      original: picks.map(pick => pick.original)
+    }))
+  }
+
   override shrink(initial: FluentPick<A>): Arbitrary<A> {
     const value = initial.value as unknown[]
-    const original = initial.original as unknown[]
+    const original = (initial.original ?? value) as unknown[]
     return fc.union(...this.arbitraries.map((_, selected) =>
       fc.tuple(...this.arbitraries.map((arbitrary, i) =>
         selected === i ?
@@ -53,13 +63,11 @@ export class ArbitraryTuple<U extends Arbitrary<any>[], A = UnwrapArbitrary<U>> 
 
   override canGenerate(pick: FluentPick<A>): boolean {
     const value = pick.value as unknown[]
-    const original = pick.original as unknown[]
+    const original = (pick.original ?? value) as unknown[]
+    if (!Array.isArray(value) || value.length !== this.arbitraries.length) return false
 
-    return this.arbitraries.every((arbitrary, i) => {
-      const val = value[i]
-      const orig = original[i]
-      return (val !== undefined && arbitrary?.canGenerate({value: val, original: orig})) ?? false
-    })
+    return this.arbitraries.every((arbitrary, i) =>
+      Object.hasOwn(value, i) && arbitrary.canGenerate({value: value[i], original: original[i]}))
   }
 
   /** Composes element hashes to create tuple hash */
@@ -88,9 +96,7 @@ export class ArbitraryTuple<U extends Arbitrary<any>[], A = UnwrapArbitrary<U>> 
       if (arrA.length !== arrB.length) return false
       return elementEquals.every((eqFn, i) => {
         if (eqFn === undefined) return true
-        const valA = arrA[i]
-        const valB = arrB[i]
-        return valA !== undefined && valB !== undefined && eqFn(valA, valB)
+        return eqFn(arrA[i], arrB[i])
       })
     }
   }

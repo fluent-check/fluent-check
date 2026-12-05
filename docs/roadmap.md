@@ -1,6 +1,6 @@
 # FluentCheck improvement roadmap
 
-Make results trustworthy first, improve ordinary property tests next, and then validate bounded quantified search on a real workload. The milestones below use the behavior observed on `main` at `827e1af`. The [library comparison](fluentcheck-comparison.md) contains the runnable probes.
+Make results trustworthy first, improve ordinary property tests, and validate bounded quantified search on a real workload. The first milestones use the behavior observed at `827e1af`. The follow-up milestones review those changes against `1c3cca9` and extend the guarantees where the implementation falls short. The [library comparison](fluentcheck-comparison.md) contains the runnable probes.
 
 ## 1. Make outcomes and shrinking trustworthy
 
@@ -44,4 +44,18 @@ CI now covers pushes and pull requests on `main` and `master`. `npm run test:pac
 
 Earlier GitHub coverage runs timed out in the email generator tests. The CPU profile showed that most time went into building and rejecting candidates. Generating the alphabetic suffix directly reduced the profiled median for a 1,000-evaluation email check from 689 ms to 49 ms on Node 26 over seven seeds. Array element draws now use the supplied seed, so replay covers array contents as well as lengths.
 
-Defer full Monte Carlo Tree Search and broader generator work until the bounded-search pilot shows a measurable benefit.
+## 5. Extend exact search to structured finite inputs
+
+At `1c3cca9`, `real(0, 2)` inherited integer enumeration. Exact search proved `Number.isInteger(x)` after visiting `0`, `1`, and `2`, even though sampling could produce `1.5`. Real ranges with distinct endpoints now report an unsupported domain in exact mode. Tuples, records, and unions of explicitly enumerable components now support exact search. Products yield one combination at a time and release their iterators after a decision or a budget stop. Tests check an independent eight-value product, mapped pick provenance, optional fields, and early termination on a product with a trillion combinations. [Exact search contract](customizable-strategies.md#finite-domain-search)
+
+An empty domain now decides its quantified suffix without iterating the preceding domains again. In a profiled run of seven batches of 150 checks over `exists(position).exists(empty)`, prefix generation fell from 4,201,050 values to 1,050 and the median batch time on Node 26 fell from 42.9 ms to 1.4 ms. The check now establishes a refutation instead of exhausting the visit budget. Neither version evaluates the predicate. Run `npm run build` and `node --cpu-prof scripts/benchmark-empty-suffix.mjs` to repeat the measurement. [Benchmark](../scripts/benchmark-empty-suffix.mjs)
+
+## 6. Bound rejection sampling and make replay reliable
+
+Exercise filters whose predicates accept every value, sparse values, and no values. Bound construction and generation work on wide and nested domains. A rejection limit should yield a sampling failure or an inconclusive check, and should never be evidence that a domain is empty. Compare generation costs and successful picks at equal seeds. Check that earlier runs on the same composed generator cannot change the result of a later seeded replay.
+
+## 7. Stop generating when an ordinary check ends
+
+Measure how much input generation happens before an early failure, at a strict iteration limit, and on a passing check. Stream complete tuples through the standard samplers while preserving corner priority, deduplication, pick provenance, and the budgets in the public API. Test custom sampler compatibility and seeded shrinking. Compare failing and passing workloads with the eager runner at matched evaluation limits.
+
+Full Monte Carlo Tree Search remains a research item. The bounded first-fit pilot establishes a role for exact quantified testing on small domains. A more complex search should show a repeatable benefit over the existing search before it changes the default.

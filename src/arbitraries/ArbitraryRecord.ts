@@ -1,6 +1,7 @@
 import {type FluentPick} from './types.js'
 import type {HashFunction, EqualsFunction} from './Arbitrary.js'
 import {Arbitrary} from './internal.js'
+import {enumerableComponents, enumerateProduct} from './enumeration.js'
 import {exactSize, combineArbitrarySizes, FNV_OFFSET_BASIS, mix, stringToHash} from './util.js'
 import * as fc from './index.js'
 import {assertSchemaValid} from '../util/assertions.js'
@@ -9,6 +10,14 @@ type RecordSchema = Record<string, Arbitrary<unknown> | undefined>
 type ValidatedSchema<S extends RecordSchema> = { [K in keyof S]-?: NonNullable<S[K]> }
 type UnwrapSchema<S extends RecordSchema> =
   { [K in keyof S]: ValidatedSchema<S>[K] extends Arbitrary<infer T> ? T : never }
+
+function assignField<A>(record: Record<string, A>, key: string, value: A) {
+  if (key === '__proto__') {
+    Object.defineProperty(record, key, {value, enumerable: true, writable: true, configurable: true})
+  } else {
+    record[key] = value
+  }
+}
 
 export class ArbitraryRecord<S extends RecordSchema> extends Arbitrary<UnwrapSchema<S>> {
   readonly #keys: (keyof S)[]
@@ -43,8 +52,8 @@ export class ArbitraryRecord<S extends RecordSchema> extends Arbitrary<UnwrapSch
       const arbitrary = this.getArbitrary(key)
       const pick = arbitrary.pick(generator)
       if (pick === undefined) return undefined
-      value[key as string] = pick.value
-      original[key as string] = pick.original
+      assignField(value, key as string, pick.value)
+      assignField(original, key as string, pick.original)
     }
 
     return {value: value as UnwrapSchema<S>, original}
@@ -70,7 +79,7 @@ export class ArbitraryRecord<S extends RecordSchema> extends Arbitrary<UnwrapSch
     }]
 
     for (const {key, cases} of cornerCasesPerKey) {
-      if (cases.length === 0) continue
+      if (cases.length === 0) return []
       combinations = combinations.flatMap(combo =>
         cases.map(cc => ({
           value: {...combo.value, [key]: cc.value},
@@ -80,6 +89,15 @@ export class ArbitraryRecord<S extends RecordSchema> extends Arbitrary<UnwrapSch
     }
 
     return combinations
+  }
+
+  override enumerate(): Iterable<FluentPick<UnwrapSchema<S>>> | undefined {
+    const domains = enumerableComponents(this.#keys.map(key => this.getArbitrary(key)))
+    if (domains === undefined) return undefined
+    return enumerateProduct(domains, picks => ({
+      value: Object.fromEntries(this.#keys.map((key, i) => [key, picks[i]?.value])) as UnwrapSchema<S>,
+      original: Object.fromEntries(this.#keys.map((key, i) => [key, picks[i]?.original]))
+    }))
   }
 
   override shrink(initial: FluentPick<UnwrapSchema<S>>): Arbitrary<UnwrapSchema<S>> {
@@ -95,12 +113,13 @@ export class ArbitraryRecord<S extends RecordSchema> extends Arbitrary<UnwrapSch
       for (const key of this.#keys) {
         const arbitrary = this.getArbitrary(key)
         if (key === selectedKey) {
-          newSchema[key as string] = arbitrary.shrink({
+          const shrunk = arbitrary.shrink({
             value: value[key as string],
             original: original[key as string]
           })
+          assignField(newSchema, key as string, shrunk)
         } else {
-          newSchema[key as string] = fc.constant(value[key as string])
+          assignField(newSchema, key as string, fc.constant(value[key as string]))
         }
       }
 
@@ -112,11 +131,12 @@ export class ArbitraryRecord<S extends RecordSchema> extends Arbitrary<UnwrapSch
 
   override canGenerate(pick: FluentPick<UnwrapSchema<S>>): boolean {
     const value = pick.value as Record<string, unknown>
+    if (value === null || typeof value !== 'object') return false
     const original = (pick.original ?? value) as Record<string, unknown>
 
     for (const key of this.#keys) {
       const arbitrary = this.getArbitrary(key)
-      if (!arbitrary.canGenerate({
+      if (!Object.hasOwn(value, key) || !arbitrary.canGenerate({
         value: value[key as string],
         original: original[key as string]
       })) {

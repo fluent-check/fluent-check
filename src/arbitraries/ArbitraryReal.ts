@@ -12,6 +12,8 @@ export class ArbitraryReal extends ArbitraryInteger {
     return {value, original: value}
   }
 
+  override enumerate(): undefined { return undefined }
+
   /** Efficient double hash - handles NaN and -0 properly */
   override hashCode(): HashFunction {
     return (v: unknown): number => doubleToHash(v as number)
