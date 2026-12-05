@@ -8,8 +8,8 @@ FluentCheck includes profiling tools to identify CPU and memory hotspots in the 
 
 ### Prerequisites
 
-- Node.js v22 or later
-- All dev dependencies installed (`npm install`)
+- Node.js 24 or later
+- All dev dependencies installed (`npm ci`)
 - Unix-like environment (macOS, Linux, or WSL on Windows)
 
 ### Quick Start
@@ -38,7 +38,8 @@ The `profile-cpu.sh` script generates CPU profiles and flame graphs:
 ```
 
 **Output:**
-- `profiles/flamegraph_<timestamp>/` - Interactive HTML flame graph (open in browser)
+- `profiles/flamegraph_<timestamp>/index.html` - Interactive Speedscope flame graph (open in browser)
+- `profiles/cpu_profile_<timestamp>.cpuprofile` - V8 CPU profile for other viewers
 - `profiles/cpu_profile_<timestamp>.txt` - Processed V8 profile with function statistics
 
 **Reading Flame Graphs:**
@@ -113,7 +114,7 @@ All profiling artifacts are saved to the `profiles/` directory, which is git-ign
 chmod +x scripts/profile-cpu.sh scripts/profile-heap.sh
 ```
 
-**0x fails to generate flame graph:**
+**The flame graph is empty:**
 - Ensure tests pass first: `npm test`
 - Try with longer-running tests for better sampling
 

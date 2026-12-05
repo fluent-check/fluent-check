@@ -10,11 +10,11 @@ FluentCheck is a type-safe, fluent-based property testing framework for TypeScri
 - **Composable arbitraries** for building complex test data generators
 
 ## Tech Stack
-- **Language**: TypeScript 5.8+ (ES2022 target, NodeNext modules)
-- **Runtime**: Node.js (ES modules)
+- **Language**: TypeScript 6 (ES2024 target, NodeNext modules)
+- **Runtime**: Node.js 24 or later (ES modules)
 - **Testing**: Mocha + Chai
 - **Linting**: ESLint with @typescript-eslint
-- **Coverage**: nyc (Istanbul)
+- **Coverage**: c8 (V8 coverage)
 - **Build**: tsc (TypeScript compiler)
 - **Package Manager**: npm
 - **CI/CD**: GitHub Actions
@@ -70,7 +70,7 @@ The framework maintains full type inference through method chains using TypeScri
 ### Testing Strategy
 - **Framework**: Mocha with Chai assertions
 - **Test location**: `test/` directory with `*.test.ts` naming
-- **Coverage tool**: nyc (Istanbul)
+- **Coverage tool**: c8 (V8 coverage)
 - **Timeout**: 4000ms per test
 - **Requirements**:
   - All contributions must include tests
@@ -86,8 +86,8 @@ npm run lint       # Check code style
 ```
 
 ### Git Workflow
-- **Main branch**: `master`
-- **PR workflow**: Fork → Branch → PR against master
+- **Main branch**: `main`
+- **PR workflow**: Fork → Branch → PR against main
 - **CI checks**: Lint, test, and build on all PRs
 - **Automated**: Dependabot for dependency updates
 
@@ -188,16 +188,17 @@ npm run lint       # Check code style
 ## External Dependencies
 
 ### Runtime Dependencies
-- **typescript**: Core language (also a dev dependency for compilation)
+- **fast-deep-equal**: Structural equality in result assertions
+- **jstat**: Statistical functions and distributions
+- **ts-markdown-builder**: Markdown configuration for reporter output
 
 ### Development Dependencies
 - **mocha**: Test runner
 - **chai**: Assertion library
 - **eslint**: Code linting
 - **@typescript-eslint/***: TypeScript ESLint integration
-- **nyc**: Code coverage
-- **ts-node**: TypeScript execution for tests
-- **jstat**: Statistical functions for confidence calculations
+- **c8**: Code coverage
+- **tsx**: TypeScript execution for tests and evidence studies
+- **typescript**: Compilation and type checking
 
-### No External Runtime Dependencies
-FluentCheck is designed to have minimal runtime dependencies. The only runtime dependency is TypeScript itself for type definitions. All other dependencies are development-only.
+The compiler uses the latest major supported by typescript-eslint. The npm overrides keep Mocha and c8's test-exclude on patched glob and minimatch versions until their own dependency ranges allow them.

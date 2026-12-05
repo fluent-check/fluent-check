@@ -11,7 +11,7 @@
 #   ./scripts/profile-heap.sh --gc-only    # Only trace GC events
 #
 # Prerequisites:
-#   - Node.js v22+
+#   - Node.js 24 or later
 #
 
 set -euo pipefail
@@ -22,21 +22,11 @@ PROFILE_DIR="$PROJECT_ROOT/profiles"
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 
 # Colors for output
-RED='\033[0;31m'
 GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
 NC='\033[0m' # No Color
 
 log_info() {
     echo -e "${GREEN}[INFO]${NC} $1"
-}
-
-log_warn() {
-    echo -e "${YELLOW}[WARN]${NC} $1"
-}
-
-log_error() {
-    echo -e "${RED}[ERROR]${NC} $1"
 }
 
 # Ensure profiles directory exists
@@ -73,23 +63,12 @@ if [ "$GC_ONLY" = false ]; then
     log_info "Generating heap profile..."
     log_info "This may take a few minutes..."
     
-    # Clean up any existing heap profiles in project root
-    rm -f "$PROJECT_ROOT"/Heap.*.heapprofile
-    
-    # Run with heap profiler
-    node --heap-prof --heap-prof-dir="$PROFILE_DIR" --enable-source-maps ./node_modules/.bin/mocha 2>&1 | tee "$PROFILE_DIR/heap_test_output_$TIMESTAMP.log"
-    
-    # Find the generated heap profile
-    HEAP_PROFILE=$(ls -t "$PROFILE_DIR"/Heap.*.heapprofile 2>/dev/null | head -1)
-    if [ -n "$HEAP_PROFILE" ]; then
-        # Rename with timestamp for clarity
-        NEW_NAME="$PROFILE_DIR/heap_profile_$TIMESTAMP.heapprofile"
-        mv "$HEAP_PROFILE" "$NEW_NAME"
-        log_info "Heap profile generated: $NEW_NAME"
-        log_info "Open in Chrome DevTools: chrome://inspect -> Open dedicated DevTools for Node -> Memory tab"
-    else
-        log_warn "No heap profile found"
-    fi
+    HEAP_PROFILE="heap_profile_$TIMESTAMP.heapprofile"
+    node --heap-prof --heap-prof-dir="$PROFILE_DIR" --heap-prof-name="$HEAP_PROFILE" \
+        --enable-source-maps ./node_modules/mocha/bin/mocha.js 2>&1 | tee "$PROFILE_DIR/heap_test_output_$TIMESTAMP.log"
+    test -s "$PROFILE_DIR/$HEAP_PROFILE"
+    log_info "Heap profile generated: $PROFILE_DIR/$HEAP_PROFILE"
+    log_info "Open in Chrome DevTools: chrome://inspect -> Open dedicated DevTools for Node -> Memory tab"
 fi
 
 # Trace GC events
@@ -99,7 +78,7 @@ if [ "$HEAP_ONLY" = false ]; then
     GC_LOG="$PROFILE_DIR/gc_trace_$TIMESTAMP.log"
     
     # Run with GC tracing
-    node --trace-gc --enable-source-maps ./node_modules/.bin/mocha 2>&1 | tee "$GC_LOG"
+    node --trace-gc --enable-source-maps ./node_modules/mocha/bin/mocha.js 2>&1 | tee "$GC_LOG"
     
     # Analyze GC trace
     log_info "GC trace saved: $GC_LOG"
@@ -108,16 +87,21 @@ if [ "$HEAP_ONLY" = false ]; then
     log_info "=== GC Summary ==="
     
     # Count GC events by type
-    SCAVENGE_COUNT=$(grep -c "Scavenge" "$GC_LOG" 2>/dev/null || echo "0")
-    MARK_SWEEP_COUNT=$(grep -c "Mark-Compact\|Mark-sweep" "$GC_LOG" 2>/dev/null || echo "0")
+    SCAVENGE_COUNT=$(grep -c "Scavenge" "$GC_LOG" || true)
+    MARK_SWEEP_COUNT=$(grep -Ec "Mark-Compact|Mark-sweep" "$GC_LOG" || true)
     
     echo "  Scavenge (minor GC) events: $SCAVENGE_COUNT"
     echo "  Mark-Compact (major GC) events: $MARK_SWEEP_COUNT"
     
-    # Calculate total GC time if possible
-    GC_TIME=$(grep -oE "[0-9]+\.[0-9]+ ms" "$GC_LOG" 2>/dev/null | awk '{sum += $1} END {printf "%.2f", sum}')
+    GC_TIME=$(awk '
+        match($0, /[0-9.]+ \/ [0-9.]+ ms/) {
+            total += substr($0, RSTART, RLENGTH)
+            samples++
+        }
+        END { if (samples > 0) printf "%.2f", total }
+    ' "$GC_LOG")
     if [ -n "$GC_TIME" ]; then
-        echo "  Approximate total GC time: ${GC_TIME} ms"
+        echo "  Approximate total GC pause time: ${GC_TIME} ms"
     fi
     
     # Show sample of GC events

@@ -33,7 +33,7 @@ FluentCheck offers a powerful yet intuitive approach to property testing:
 
 ## Requirements
 
-- **Node.js** ≥22 (Node.js 24 LTS recommended)
+- **Node.js** 24 or later
 
 ## Installation
 

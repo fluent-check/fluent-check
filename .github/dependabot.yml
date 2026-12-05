@@ -18,13 +18,19 @@ updates:
           - "*eslint*"
           - "mocha"
           - "chai"
-          - "nyc"
-          - "ts-node"
+          - "c8"
+          - "tsx"
+          - "typescript"
         update-types:
           - "minor"
           - "patch"
     versioning-strategy: auto
-    
+
+  - package-ecosystem: "uv"
+    directory: "/analysis"
+    schedule:
+      interval: "monthly"
+
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

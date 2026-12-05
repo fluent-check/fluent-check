@@ -170,12 +170,12 @@ export class CachedSampler implements Sampler {
     count: number,
     sampleFn: () => FluentPick<A>[]
   ): FluentPick<A>[] {
-    const cached = this.cache.get(arbitrary as Arbitrary<unknown>)
+    const cached = this.cache.get(arbitrary)
     if (cached !== undefined && cached.length >= count) {
       return cached.slice(0, count) as FluentPick<A>[]
     }
     const samples = sampleFn()
-    this.cache.set(arbitrary as Arbitrary<unknown>, samples as FluentPick<unknown>[])
+    this.cache.set(arbitrary, samples)
     return samples
   }
 

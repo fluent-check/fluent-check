@@ -19,7 +19,7 @@ Python scripts for analyzing confidence-based termination evidence data and gene
 2. Initialize the Python environment:
    ```bash
    cd analysis
-   uv sync
+   uv sync --locked
    ```
 
 This will create a virtual environment in `.venv/` and install all dependencies (matplotlib, seaborn, pandas, numpy, scipy).
@@ -71,7 +71,7 @@ Scripts read CSV files from `../docs/evidence/raw/`:
 
 Generate data with:
 ```bash
-npm run evidence:generate
+npm run evidence
 ```
 
 ## Output

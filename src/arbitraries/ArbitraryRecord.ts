@@ -16,7 +16,7 @@ export class ArbitraryRecord<S extends RecordSchema> extends Arbitrary<UnwrapSch
 
   constructor(schema: S) {
     super()
-    this.#keys = Object.keys(schema) as (keyof S)[]
+    this.#keys = Object.keys(schema)
     // Validate once at construction: all schema entries for known keys must be defined
     assertSchemaValid(schema, this.#keys)
     this.#schema = schema
@@ -73,7 +73,7 @@ export class ArbitraryRecord<S extends RecordSchema> extends Arbitrary<UnwrapSch
       if (cases.length === 0) continue
       combinations = combinations.flatMap(combo =>
         cases.map(cc => ({
-          value: {...combo.value, [key]: cc.value} as UnwrapSchema<S>,
+          value: {...combo.value, [key]: cc.value},
           original: {...(combo.original as Record<string, unknown>), [key]: cc.original}
         }))
       )

@@ -57,7 +57,7 @@ export class FluentCheck<
   ) {}
 
   config(strategy: FluentStrategyFactory<Rec>) {
-    this.strategyFactory = strategy as FluentStrategyFactory
+    this.strategyFactory = strategy
     return this
   }
 

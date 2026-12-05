@@ -146,11 +146,11 @@ class FluentPropertyImpl<const Args extends unknown[]> implements FluentProperty
 
   #buildForallChain(): FluentCheck<PropRecord<Args>> {
     let chain: FluentCheck<Record<string, unknown>> =
-      this.#createBaseCheck() as FluentCheck<Record<string, unknown>>
+      this.#createBaseCheck()
     this.#arbitraries.forEach((arbitrary, index) => {
       const name = this.#argNames[index]
       if (name === undefined) return
-      chain = chain.forall(name as string, arbitrary) as FluentCheck<Record<string, unknown>>
+      chain = chain.forall(name, arbitrary)
     })
     return chain as FluentCheck<PropRecord<Args>>
   }

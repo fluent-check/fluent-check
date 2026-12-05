@@ -72,7 +72,7 @@ class CheckableTemplateImpl<Rec extends Record<string, unknown>> implements Chec
   ) {}
 
   check(): FluentResult<Record<string, unknown>> {
-    return this.buildScenario(this.strategyFactory).check() as FluentResult<Record<string, unknown>>
+    return this.buildScenario(this.strategyFactory).check()
   }
 
   assert(message?: string): void {

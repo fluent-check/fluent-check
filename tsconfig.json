@@ -5,8 +5,10 @@
     "moduleResolution": "NodeNext",
     "esModuleInterop": true,
     "declaration": true,
+    "rootDir": "src",
     "outDir": "dist",
     "sourceMap": true,
+    "types": ["node"],
     
     "strict": true,
     "noUncheckedIndexedAccess": true,
@@ -15,8 +17,5 @@
     "noPropertyAccessFromIndexSignature": true
   },
   "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist"],
-  "ts-node": {
-    "files": true
-  }
+  "exclude": ["node_modules", "dist"]
 }

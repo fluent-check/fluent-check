@@ -1,6 +1,5 @@
 #!/bin/bash
 # Set up Python environment for evidence analysis
-# Only needs to be run once (or after clean)
 
 set -e
 
@@ -17,19 +16,7 @@ if ! command -v uv &> /dev/null; then
     exit 1
 fi
 
-# Create venv and install dependencies
-cd "$ANALYSIS_DIR"
-
-if [ -d ".venv" ]; then
-    echo "Removing existing virtual environment..."
-    rm -rf .venv
-fi
-
-echo "Creating virtual environment..."
-uv venv
-
-echo "Installing dependencies..."
-uv pip install matplotlib seaborn pandas numpy scipy
+uv sync --locked --project "$ANALYSIS_DIR"
 
 echo ""
 echo "✓ Python environment setup complete"

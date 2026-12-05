@@ -10,7 +10,7 @@ Scripts for generating and analyzing statistical evidence for confidence-based t
 npm run evidence:setup
 ```
 
-This installs Python dependencies in `analysis/.venv` using uv. Only needs to be run once.
+This synchronizes `analysis/.venv` with `analysis/uv.lock` using uv. Run it again after the lockfile changes.
 
 ### Generate Evidence
 
@@ -93,7 +93,7 @@ npm run evidence:setup
 
 Rebuild:
 ```bash
-npm run prepare
+npm run build
 ```
 
 ## Output Files

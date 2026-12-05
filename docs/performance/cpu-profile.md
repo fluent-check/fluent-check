@@ -46,7 +46,7 @@ Based on V8 CPU profiler output (125 ticks sampled):
 
 ## Flame Graph Analysis
 
-The generated flame graph (`profiles/flamegraph_*/flamegraph.html`) reveals:
+The flame graph generated for this baseline revealed:
 
 ### Wide Sections (Long Execution Time)
 
@@ -117,7 +117,7 @@ npm run profile:cpu -- --flame-only
 cat profiles/cpu_profile_*.txt
 
 # Open flame graph
-open profiles/flamegraph_*/flamegraph.html
+open profiles/flamegraph_*/index.html
 ```
 
 ## Historical Comparison

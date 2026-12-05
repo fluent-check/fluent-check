@@ -152,7 +152,7 @@ async function main() {
     // 1. Generate Data (TypeScript)
     if (!ANALYSIS_ONLY) {
       console.log(`> Generating data...`)
-      runCommand('npx', ['tsx', study.ts], env)
+      runCommand(process.execPath, ['--import', 'tsx', study.ts], env)
     } else {
       console.log(`> Skipping data generation (--analysis-only)`)
     }

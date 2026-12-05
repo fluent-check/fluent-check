@@ -75,7 +75,7 @@ export function createResultReporter<Rec extends {} = {}>(
       effectiveVerbosity,
       logger,
       defaultFactory
-    }) as ResultReporter<Rec>
+    })
   }
 
   return defaultFactory(checkOptions, effectiveVerbosity, logger)

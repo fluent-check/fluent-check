@@ -172,7 +172,7 @@ npm run profile:cpu
 npm run profile:heap
 
 # View results
-open profiles/flamegraph_*/flamegraph.html
+open profiles/flamegraph_*/index.html
 cat profiles/cpu_profile_*.txt
 cat profiles/gc_trace_*.log
 ```
