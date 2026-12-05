@@ -59,6 +59,24 @@ With a shared cap of 108 units, both enumeration runs exhaust their budget and b
 
 A public exact-search API should pass earlier quantified values to the domain and distinguish domain work from predicate evaluations. It can select a solver for declared relations and enumerate for arbitrary callbacks. Moving a workload assertion ahead of the inner search requires an explicit pure guard with existential conjunction semantics. A false guard inside a universal branch has a different meaning when the domain is empty. A solver must preserve witnesses when the result exposes them, and exhaustion must remain inconclusive. Replay must rebuild free domains from the saved prefix. Sampling, independent coverage, and shrinking need their own dependency rules. [Reproduction script](../../scripts/benchmark-dependent-finite.mjs)
 
+### Compile precedence into time windows
+
+The second prototype handles unit jobs on one worker with contiguous integer windows and up to 32 slots. It compiles the precedence graph to topological order. An edge from job `u` to job `v` raises `v`'s earliest start to at least `u`'s plus one and lowers `u`'s latest start to at most `v`'s minus one. A forward pass propagates releases and a reverse pass propagates deadlines. Cycles and contradictory bounds establish infeasibility. The prototype implements the consistent-window reduction for this integer-slot model. [Handbook on Scheduling, §4.1](https://ub1.uvs.edu/site/local/ebooks/ER%20001100.pdf#page=93)
+
+The solver visits the tightened deadlines in increasing order and gives each job the earliest free slot at or after its release. In a feasible assignment, that slot is either free or occupied by a job with an equal or later deadline. Moving that job to the first job's original slot preserves its window, so each greedy choice preserves feasibility. Along a precedence edge, the predecessor is placed first and its release is earlier. Any earlier slot that a successor could take would have been available to the predecessor when it was placed. The returned assignment therefore satisfies the original windows and all the edges. The solver visits each edge twice and each job a constant number of times. Deadline buckets and free slots fit in word masks.
+
+An injective-assignment oracle checked all 64 directed graphs over three jobs, with both three and four available slots, and eight graph shapes across all 10,000 four-job workloads. The solver agreed on 157,824 cases and every one of its 26,653 positive witnesses independently passed the window, distinctness, and precedence checks. The oracle covered cycles, duplicate edges, and unused slots. A separate boundary case exercised slot 31.
+
+| 24-job workload | Prior solver work | Interval solver work with prepared graph | Interval solver work including preparation |
+| --- | ---: | ---: | ---: |
+| All windows open | 300 | 73 | 97 |
+| Precedence feasible at the last split | 2,599 | 98 | 124 |
+| Precedence infeasible | 2,321 | 95 | 121 |
+
+Under a shared 128-unit cap the prior solver exhausted all three runs and the interval solver completed them, including graph preparation. A 23-edge reverse chain returned its full witness in 212 units including preparation. A cap one unit below the observed requirement returned exhaustion on every measured path. Work units count matching edge probes and split attempts for the prior solver, and graph preparation, bound propagation, bucket operations, and placements for the interval solver.
+
+On Node 26 the last-split benchmark fell from 6.65 ms to 0.30 ms per 200 solves with prepared graphs, and Node 24 went from 6.79 ms to 0.34 ms. The small unlinked workload still favors the earlier matching implementation. Across 100 sweeps of 142 feasible three-job inputs, it took 1.91 ms on Node 26 versus 2.29 ms for the interval solver. The new path can return a concrete witness and handles precedence graphs. General matching still applies to domains with holes, and arbitrary predicates still use enumeration. [Second-pass benchmark](../../scripts/benchmark-interval-scheduling.mjs)
+
 ## Reproduction
 
 ```sh
@@ -69,3 +87,5 @@ node --cpu-prof scripts/benchmark-quantified-scheduling.mjs
 To include the seeded comparison, install `fast-check@4.11.0` in a separate directory and pass that directory as the script's first argument. Pass an alternate FluentCheck `dist/index.js` path as the second argument to compare revisions. [Benchmark script](../../scripts/benchmark-quantified-scheduling.mjs)
 
 Run `node --cpu-prof scripts/benchmark-dependent-finite.mjs` after the build to repeat the dependent-domain measurements.
+
+Run `node --cpu-prof scripts/benchmark-interval-scheduling.mjs` to check the precedence solver against exhaustive assignments and repeat the prepared and cold work comparisons.
