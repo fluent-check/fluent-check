@@ -22,7 +22,8 @@ export class ArbitraryArray<A> extends Arbitrary<A[]> {
 
   override pick(generator: () => number): FluentPick<A[]> | undefined {
     const size = Math.floor(generator() * (this.max - this.min + 1)) + this.min
-    const fpa = this.arbitrary.sample(size)
+    const fpa = this.arbitrary.sample(size, generator)
+    if (fpa.length !== size) return undefined
 
     const value = fpa.map(v => v.value)
     const original = fpa.map(v => v.original)

@@ -34,4 +34,8 @@ Start with a fixed budget of independent draws from a stated distribution. Label
 
 At the roadmap review on December 5, 2026, `master` was the published default branch, the Node CI workflow targeted `main`, and the public npm registry returned HTTP 404 for `fluent-check`. Align CI with the branch used for releases and add a packaged-install smoke test in a clean consumer project. Verify a runtime import and TypeScript declarations from the resulting package on a supported Node version. [Published repository](https://github.com/fluent-check/fluent-check) · [CI workflow](../.github/workflows/node.js.yml) · [npm registry lookup](https://registry.npmjs.org/fluent-check)
 
+CI now covers pushes and pull requests on `main` and `master`. `npm run test:package` installs a tarball in a clean project, type-checks a TypeScript consumer, and runs it. The release workflow passes the verified tarball to its publishing job. Local package and coverage checks ran on Node 24 and 26. [CI and release workflow](actions.md)
+
+Earlier GitHub coverage runs timed out in the email generator tests. The CPU profile showed that most time went into building and rejecting candidates. Generating the alphabetic suffix directly reduced the profiled median for a 1,000-evaluation email check from 689 ms to 49 ms on Node 26 over seven seeds. Array element draws now use the supplied seed, so replay covers array contents as well as lengths.
+
 Defer full Monte Carlo Tree Search and broader generator work until the bounded-search pilot shows a measurable benefit.

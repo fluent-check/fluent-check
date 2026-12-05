@@ -98,8 +98,9 @@ export class ArbitraryWeighted<A> extends Arbitrary<A> {
       .map(([w, a]) => [w, a.shrink(initial)] as WeightedEntry<A>)
       .filter(([, a]) => a !== fc.empty())
 
-    if (shrunk.length === 0) return fc.empty()
-    if (shrunk.length === 1) return shrunk[0]![1]
+    const first = shrunk[0]
+    if (first === undefined) return fc.empty()
+    if (shrunk.length === 1) return first[1]
 
     return new ArbitraryWeighted(shrunk as NonEmptyArray<WeightedEntry<A>>)
   }

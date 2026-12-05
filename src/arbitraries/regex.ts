@@ -447,15 +447,11 @@ export const patterns = {
     const localPart = stringFromChars(emailLocalPartChars(), 1, 64)
       .filter(s => !s.startsWith('.') && !s.endsWith('.') && !s.includes('..'))
 
-    const domain = domainName(1, 5)
+    const domain = domainName(1, 4)
+    const suffix = stringFromChars(union(char('a', 'z'), char('A', 'Z')), 2, 63)
 
-    return tuple(localPart, domain)
-      .map(([local, domain]) => `${local}@${domain}`)
-      .filter(email => {
-        // Ensure it matches a reasonable email regex
-        const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/
-        return emailRegex.test(email)
-      })
+    return tuple(localPart, domain, suffix)
+      .map(([local, domain, suffix]) => `${local}@${domain}.${suffix}`)
   },
 
   /**

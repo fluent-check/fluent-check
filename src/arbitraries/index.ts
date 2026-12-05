@@ -98,7 +98,7 @@ export const union = <A>(...arbitraries: Arbitrary<A>[]): Arbitrary<A> => {
   return new ArbitraryComposite(filtered as NonEmptyArray<Arbitrary<A>>)
 }
 
-import {ArbitraryWeighted, type WeightedEntry} from './ArbitraryWeighted.js'
+import {ArbitraryWeighted} from './ArbitraryWeighted.js'
 export {ArbitraryWeighted, type WeightedEntry} from './ArbitraryWeighted.js'
 
 /**
@@ -116,15 +116,10 @@ export {ArbitraryWeighted, type WeightedEntry} from './ArbitraryWeighted.js'
  */
 export const weighted = <A>(entries: readonly [number, Arbitrary<A>][]): Arbitrary<A> => {
   const filtered = entries.filter(([, a]) => a !== NoArbitrary)
-  if (filtered.length === 0) return NoArbitrary
-  if (filtered.length === 1) {
-    const first = filtered[0]
-    if (first === undefined) return NoArbitrary
-    return first[1]
-  }
-  // Safe: filtered.length >= 2
   const [first, ...rest] = filtered
-  return new ArbitraryWeighted([first!, ...rest] as NonEmptyArray<WeightedEntry<A>>)
+  if (first === undefined) return NoArbitrary
+  if (rest.length === 0) return first[1]
+  return new ArbitraryWeighted([first, ...rest])
 }
 
 export const boolean = (): ExactSizeArbitrary<boolean> => asExact(new ArbitraryBoolean())

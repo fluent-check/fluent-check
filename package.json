@@ -22,6 +22,7 @@
     "lint": "eslint src test",
     "lint:fix": "eslint src test --fix",
     "test": "mocha",
+    "test:package": "bash scripts/check-package.sh",
     "test:types": "tsc --project tsconfig.types.json",
     "prepare": "husky 1>&2 && npm run build",
     "coverage": "c8 mocha --reporter dot",

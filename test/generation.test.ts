@@ -46,32 +46,14 @@ describe('Generation tests', () => {
       .check()).to.have.property('satisfiable', false)
   })
 
-  it('Generator generates same values in two runs with the same seed', () => {
-    /* We need the test cases list (reporter?) to check this in a way that is not implementation dependent
-
-      const sc1 = fc.scenario()
-        .withGenerator(prng, 1234)
-        .forall('a', fc.integer(-10, 10))
-        .forall('b', fc.integer(-10, 10))
-
-      const sc2 = fc.scenario()
-        .withGenerator(prng, 1234)
-        .forall('a', fc.integer(-10, 10))
-        .forall('b', fc.integer(-10, 10))
-
-      expect(sc1.check().testCases).to.eql(sc1.check().testCases)
-    */
+  it('replays the contents and lengths of generated arrays by seed', () => {
+    const arbitrary = fc.array(fc.integer(-100, 100), 1, 4)
+    expect(arbitrary.sample(12, prng(1))).to.deep.equal(arbitrary.sample(12, prng(1)))
+    expect(arbitrary.sample(12, prng(1))).not.to.deep.equal(arbitrary.sample(12, prng(2)))
   })
 
-  it('Generator generates same values in two runs of the same scenario', () => {
-    /* We need the test cases list (reporter?) to check this in a way that is not implementation dependent
-
-    const sc1 = fc.scenario()
-      .withGenerator(prng, 1234)
-      .forall('a', fc.integer(-10, 10))
-      .forall('b', fc.integer(-10, 10))
-
-      expect(sc1.check().testCases).to.eql(sc1.check().testCases)
-    */
+  it('rejects partial arrays when an element arbitrary runs out of picks', () => {
+    const arbitrary = fc.array(fc.integer(0, 9).filter(x => x === 8), 2, 2)
+    expect(arbitrary.pick(() => 0)).to.equal(undefined)
   })
 })

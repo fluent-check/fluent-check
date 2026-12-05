@@ -18,101 +18,13 @@ The configuration consists of:
 
 ### 1. Main CI Workflow (`.github/workflows/node.js.yml`)
 
-This workflow runs on push to the main branch, pull requests, and manual triggers.
+The [Node CI workflow](../.github/workflows/node.js.yml) runs on pushes and pull requests for `main` and `master` and supports manual runs. Its Ubuntu jobs use Node.js 24 and 26. Each job installs the locked dependencies, runs lint and type checks, installs the packed library in a clean consumer, and uploads its coverage report.
 
-#### Jobs:
+### 2. npm publishing (`.github/workflows/npm-publish.yml`)
 
-- **Build**: 
-  - Runs on multiple Node.js versions (22.x, 24.x)
-  - Installs dependencies
-  - Runs linting
-  - Executes tests
-  - Generates and stores coverage reports
+A GitHub release starts the [publishing workflow](../.github/workflows/npm-publish.yml) on Node.js 24. The build job runs tests, lint, and type checks. It packs the library and verifies that a clean project can type-check and run a consumer using the tarball. The publishing job downloads that tarball and publishes it with provenance using the repository's `NPM_TOKEN` secret.
 
-- **Type Check**:
-  - Verifies TypeScript compilation
-  - Catches type errors early
-
-**Triggering**: 
-- Pushes to `main`
-- Pull requests to `main`
-- Manual trigger through GitHub UI (workflow_dispatch)
-
-```yaml
-name: Node.js CI
-
-on:
-  push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: [22.x, 24.x]
-    steps:
-    - uses: actions/checkout@v6
-    - name: Use Node.js ${{ matrix.node-version }}
-      uses: actions/setup-node@v4
-      with:
-        node-version: ${{ matrix.node-version }}
-        cache: 'npm'
-    - run: npm ci
-    - run: npm run lint
-    - run: npm test
-    - run: npm run coverage > coverage.txt
-    
-  type-check:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v6
-    - uses: actions/setup-node@v4
-      with:
-        node-version: '24.x'
-    - run: npm ci
-    - run: npm run prepare  # TypeScript compilation check
-```
-
-### 2. NPM Publishing (`.github/workflows/npm-publish.yml`)
-
-This workflow automatically publishes the package to npm when a new GitHub release is created.
-
-#### Jobs:
-
-- **Build**:
-  - Ensures tests and linting pass before publishing
-
-- **Publish**:
-  - Publishes the package to npm with provenance
-  - Requires the `NPM_TOKEN` secret to be configured
-
-**Note**: The workflow currently runs on Node.js 20.x (`.github/workflows/npm-publish.yml`). If you rely on `package.json` `engines.node`, keep these aligned.
-
-**Triggering**: 
-- Creating a new GitHub release
-
-```yaml
-name: Node.js Package
-
-on:
-  release:
-    types: [created]
-
-jobs:
-  build:
-    # ... verification steps
-    
-  publish-npm:
-    needs: build
-    # ... publishing steps
-```
+Run `npm run test:package` locally to build and verify a tarball. To check an existing tarball, run `npm run test:package -- /path/to/package.tgz`.
 
 ### 3. Pull Request Validation (`.github/workflows/pull-request.yml`)
 

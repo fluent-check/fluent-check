@@ -58,9 +58,14 @@ describe('Regex tests', () => {
     fc.scenario()
       .forall('email', fc.patterns.email())
       .then(({email}) => {
-        // Test with a comprehensive email regex
         const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/
-        return emailRegex.test(email) && email.includes('@')
+        const [local = '', domain = ''] = email.split('@')
+        const labels = domain.split('.')
+        const validLabels = labels.every(label =>
+          label.length > 0 && label.length <= 63 && !label.startsWith('-') && !label.endsWith('-'))
+        return emailRegex.test(email) &&
+          local.length <= 64 && !local.startsWith('.') && !local.endsWith('.') && !local.includes('..') &&
+          labels.length <= 5 && validLabels
       })
       .check()
       .assertSatisfiable()

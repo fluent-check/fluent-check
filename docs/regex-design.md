@@ -194,29 +194,7 @@ Beyond the generic regex support, we provide a library of pre-defined pattern ge
 
 ### 5.1 Email Addresses
 
-The email address generator composes multiple arbitraries to create valid email addresses:
-
-```typescript
-email: (): Arbitrary<string> => {
-  const localPartChars = union(/* character set for local part */)
-  const domainChars = union(/* character set for domain */)
-  
-  const localPart = array(localPartChars, 1, 64)
-    .map(chars => chars.join(''))
-    .filter(/* validation rules */)
-  
-  const domainPart = array(
-    array(domainChars, 1, 63)
-      .map(chars => chars.join(''))
-      .filter(/* validation rules */),
-    1, 5
-  ).map(parts => parts.join('.'))
-  
-  return tuple(localPart, domainPart)
-    .map(([local, domain]) => `${local}@${domain}`)
-    .filter(/* final validation */)
-}
-```
+The email generator composes a local part, one to four domain labels, and an alphabetic suffix with two to 63 characters. Local parts are one to 64 characters and reject leading, trailing, or consecutive dots. Domain labels are one to 63 characters and reject leading and trailing hyphens. The generated pieces are joined as `local@domain.suffix`.
 
 ### 5.2 UUID Generation
 
