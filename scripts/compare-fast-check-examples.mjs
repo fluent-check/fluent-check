@@ -3,8 +3,8 @@ import {createRequire} from 'node:module'
 import {resolve} from 'node:path'
 import * as fluent from '../src/index.ts'
 import {
-  agreesWithTreeOracle, checksOnlyChildren, isSearchTree, maxKey, minKey, searchTreeProperty,
-  treeDomain, treeSize
+  agreesWithTreeOracle, checksOnlyChildren, isSearchTree, locallyOrderedTreeDomain, maxKey, minKey,
+  searchTreeProperty, treeDomain, treeSize
 } from '../examples/fast-check/search-tree.ts'
 import {
   canPlayAction, checkPlayerTrace, initialPlaylists, maxCommands, maxPosition, musicPlayerProperty,
@@ -32,7 +32,9 @@ function counterexample(property, result) {
   return evidence.bindings
 }
 
-const trees = Array.from(treeDomain().enumerate(), pick => pick.value)
+const broadTrees = treeDomain()
+const treePicks = Array.from(broadTrees.enumerate())
+const trees = treePicks.map(pick => pick.value)
 assert.equal(trees.length, 2703)
 assert.equal(new Set(trees.map(tree => JSON.stringify(tree))).size, trees.length)
 const treeStrategy = exactStrategy(trees.length)
@@ -42,6 +44,20 @@ assert.equal(treeProof.outcome, 'proven-pass')
 assert.equal(treeProof.statistics.testsRun, trees.length)
 const treeFailure = treeCheck.check({seed: 42})
 const firstTree = counterexample(treeCheck, treeFailure).tree
+const failingTrees = treePicks.filter(({value}) => !agreesWithTreeOracle(value, checksOnlyChildren))
+assert.equal(failingTrees.length, 12)
+
+const locallyOrdered = locallyOrderedTreeDomain()
+const localTrees = Array.from(locallyOrdered.enumerate(), ({value}) => JSON.stringify(value))
+assert.equal(localTrees.length, 21)
+assert.deepEqual(new Set(localTrees), new Set(trees.filter(checksOnlyChildren).map(tree => JSON.stringify(tree))))
+const localStrategy = exactStrategy(localTrees.length)
+const localProof = searchTreeProperty(isSearchTree, localStrategy, locallyOrdered).check({seed: 42})
+assert.equal(localProof.outcome, 'proven-pass')
+assert.equal(localProof.statistics.testsRun, localTrees.length)
+const localCheck = searchTreeProperty(checksOnlyChildren, localStrategy, locallyOrdered)
+const localFailure = localCheck.check({seed: 42})
+assert.equal(treeSize(counterexample(localCheck, localFailure).tree), 5)
 
 const raceStrategy = exactStrategy(completionOrders.length)
 const raceCheck = autocompleteProperty(true, raceStrategy)
@@ -56,8 +72,8 @@ assert.equal(failingOrders.length, 4)
 console.log(JSON.stringify({
   verifiedFluentCheck: {
     searchTree: {domain: trees.length, proof: treeProof.outcome,
-      failingTrees: trees.filter(tree => !agreesWithTreeOracle(tree, checksOnlyChildren)).length,
-      refutedIn: treeFailure.statistics.testsRun, firstTree},
+      failingTrees: failingTrees.length, refutedIn: treeFailure.statistics.testsRun, firstTree,
+      locallyOrdered: {domain: localTrees.length, proof: localProof.outcome, refutedIn: localFailure.statistics.testsRun}},
     autocomplete: {domain: completionOrders.length, proof: raceProof.outcome, failingOrders, firstOrder}
   }
 }))
@@ -217,38 +233,72 @@ async function nativeRun(makeProperty, mutated, seed) {
   return {failed: result.failed, evaluations: result.numRuns}
 }
 
-async function discovery(name, fluentProperty, nativeProperty) {
-  const summary = {
-    fluent: {hits: 0, evaluations: 0, firstFailureSeed: undefined},
-    fast: {hits: 0, evaluations: 0, firstFailureSeed: undefined}
+async function discovery(name, fluentProperty, nativeProperty, extraFluentProperty) {
+  const trials = {
+    fluent: (mutated, seed) => fluentRun(fluentProperty, mutated, seed),
+    fast: (mutated, seed) => nativeRun(nativeProperty, mutated, seed)
   }
-  for (let seed = 1; seed <= seedCount; seed++) {
-    const fluentHealthy = fluentRun(fluentProperty, false, seed)
-    const fastHealthy = await nativeRun(nativeProperty, false, seed)
-    assert.equal(fluentHealthy.failed, false)
-    assert.equal(fastHealthy.failed, false)
-    const fluentBug = fluentRun(fluentProperty, true, seed)
-    const fastBug = await nativeRun(nativeProperty, true, seed)
-    for (const [library, result] of [['fluent', fluentBug], ['fast', fastBug]]) {
+  if (extraFluentProperty !== undefined) {
+    trials.fluentBroad = (mutated, seed) => fluentRun(extraFluentProperty, mutated, seed)
+  }
+  const summary = {}
+  const seeds = {}
+  for (const [library, run] of Object.entries(trials)) {
+    const record = {hits: 0, evaluations: 0, firstFailureSeed: undefined}
+    for (let seed = 1; seed <= seedCount; seed++) {
+      assert.equal((await run(false, seed)).failed, false)
+      const result = await run(true, seed)
       assert.ok(result.evaluations <= maxTests)
-      summary[library].evaluations += result.evaluations
+      record.evaluations += result.evaluations
       if (result.failed) {
-        summary[library].hits++
-        summary[library].firstFailureSeed ??= seed
+        record.hits++
+        record.firstFailureSeed ??= seed
       }
     }
+    assert.notEqual(record.firstFailureSeed, undefined)
+    summary[library] = record
+    seeds[library] = record.firstFailureSeed
   }
   console.log(JSON.stringify({example: name, discovery: summary}))
-  assert.notEqual(summary.fluent.firstFailureSeed, undefined)
-  assert.notEqual(summary.fast.firstFailureSeed, undefined)
-  return {fluent: summary.fluent.firstFailureSeed, fast: summary.fast.firstFailureSeed}
+  return seeds
 }
 
-const treeProperty = (mutated, strategy) => searchTreeProperty(mutated ? checksOnlyChildren : isSearchTree, strategy)
-const treeSeeds = await discovery('search tree', treeProperty, nativeSearchTree)
+const treeProperty = (mutated, strategy, domain) =>
+  searchTreeProperty(mutated ? checksOnlyChildren : isSearchTree, strategy, domain)
+const broadTreeProperty = (mutated, strategy) => treeProperty(mutated, strategy, broadTrees)
+const treeSeeds = await discovery('search tree', treeProperty, nativeSearchTree, broadTreeProperty)
 const playerSeeds = await discovery('music player', musicPlayerProperty, nativePlayer)
 const raceSeeds = await discovery('autocomplete', autocompleteProperty, nativeAutocomplete)
 
+class FixedTreeStart extends fluent.Arbitrary {
+  constructor(initial) { super(); this.initial = initial }
+  size() { return broadTrees.size() }
+  pick() { return this.initial }
+  shrink(pick) { return broadTrees.shrink(pick) }
+  canGenerate(pick) { return broadTrees.canGenerate(pick) }
+}
+
+let corpusShrinkCalls = 0
+for (const initial of failingTrees) {
+  let calls = 0
+  const classify = tree => { calls++; return checksOnlyChildren(tree) }
+  const strategy = fluent.strategy().withSampleSize(1).withShrinking(200)
+  const property = searchTreeProperty(classify, strategy, new FixedTreeStart(initial))
+  const result = property.check({seed: 9})
+  corpusShrinkCalls += calls - result.statistics.testsRun
+  assert.equal(treeSize(counterexample(property, result).tree), 5)
+}
+
+let broadCalls = 0
+const observedBroadTree = (_mutated, strategy) => searchTreeProperty(tree => {
+  broadCalls++
+  return checksOnlyChildren(tree)
+}, strategy, broadTrees)
+const broadTreeShrink = fluentRun(observedBroadTree, true, treeSeeds.fluentBroad, true)
+const broadShrinkCalls = broadCalls - broadTreeShrink.result.statistics.testsRun
+const shrunkBroadTree = counterexample(broadTreeShrink.property, broadTreeShrink.result).tree
+const broadStart = fluentRun(broadTreeProperty, true, treeSeeds.fluentBroad)
+const startingBroadTree = counterexample(broadStart.property, broadStart.result).tree
 const fluentTreeShrink = fluentRun(treeProperty, true, treeSeeds.fluent, true)
 const nativeTreeShrink = fast.check(nativeSearchTree(true), {...sampleOptions, seed: treeSeeds.fast})
 const shrunkTree = counterexample(fluentTreeShrink.property, fluentTreeShrink.result).tree
@@ -284,7 +334,9 @@ assert.equal(nativeRaceReplay.failed, true)
 assert.equal(checkCompletionOrder(nativeOrder, true), false)
 
 console.log(JSON.stringify({shrunk: {
-  searchTree: {seeds: treeSeeds, fluentNodes: treeSize(shrunkTree), fastNodes: treeSize(nativeTreeShrink.counterexample[0])},
+  searchTree: {seeds: treeSeeds, fluentNodes: treeSize(shrunkTree), fastNodes: treeSize(nativeTreeShrink.counterexample[0]),
+    broadStartNodes: treeSize(startingBroadTree), broadShrunkNodes: treeSize(shrunkBroadTree), broadShrinkCalls,
+    corpus: {startingFailures: failingTrees.length, minimizedTo: 5, shrinkCalls: corpusShrinkCalls}},
   musicPlayer: {
     seeds: playerSeeds, fluentTrace,
     fluentExecuted: checkPlayerTrace(playerSession(fluentTrace.initial, true), fluentTrace.actions).executed,

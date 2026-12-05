@@ -4,7 +4,7 @@ These headless ports use the same subjects and reference checks on both sides. T
 
 | Upstream example | fast-check port | FluentCheck port |
 | --- | --- | --- |
-| Binary search tree | Generate full trees with `letrec` and shrink through the recursive alternatives. | Build a bounded recursive domain from `record` and `union`. The same domain supports sampling and exact enumeration. |
+| Binary search tree | Generate full trees with `letrec` and shrink through the recursive alternatives. | Sample both the full domain and a locally ordered family. Enumerate either domain exactly and try pruning before key changes. |
 | Music player | Use `commands` and `modelRun`. The command adapter supplies applicability and checks each transition against the model. | Generate a named sequence of actions, build fresh model and player state in `given`, and apply the guards explicitly. |
 | Autocomplete | Resolve real promises via `scheduler()` and check the visible suggestions after every completion. | Generate explicit response orders over the same controller state. Enumerate all six orders in exact mode. |
 
@@ -12,7 +12,11 @@ These headless ports use the same subjects and reference checks on both sides. T
 
 The upstream example checks whether a binary search tree satisfies its ordering rules. The port uses full trees of at most three levels, keys from −1 to 1, and the upstream convention that equal keys can go to the left. The reference checks every descendant against its ancestor. The subject implements the rule with inherited bounds. The injected defect checks immediate child edges and forgets an ancestor's bound. [Upstream search-tree example](https://github.com/dubzzz/fast-check/blob/be3697936174bd080e262a25883635c395a04171/examples/002-recursive/isSearchTree/main.spec.ts) · [FluentCheck port](../../examples/fast-check/search-tree.ts)
 
-The FluentCheck domain enumerates 2,703 distinct trees. The correct classifier passes on all of them. The defect accepts 12 invalid trees and the first exact counterexample appears at evaluation 18. Running the same full list as explicit fast-check examples gives the same verdicts and first counterexample. The exhaustive FluentCheck result can be replayed using its typed tree binding. In native sampled shrinking, the first failing seeds produced a seven-node FluentCheck tree and a five-node fast-check tree. These runs started from separately generated failures.
+The full domain enumerates 2,703 trees. All 12 failures occur among the 21 trees that satisfy every immediate parent-child comparison. The targeted generator constructs those 21 trees by restricting each child's key using its parent and then resetting the bounds for the next edge. Exact search finds the first failure at evaluation 3 in this family and evaluation 18 in the full domain. The correct classifier passes both proofs. The full corpus gives the same verdicts and first failure as explicit fast-check examples. The default FluentCheck example allocates a quarter of its random draws to the locally ordered family and still enumerates the full domain in exact mode.
+
+The shrinker tries replacing a subtree with a leaf that keeps its root key before trying key changes. From the same seven-node tree found by the original broad sampler at seed 9, the revised port returns a five-node counterexample after eight shrink predicate calls. It reaches five nodes from each of the 12 known failing trees, using 105 shrink calls in total. Five nodes are the minimum because a smaller full tree has no grandchild. Both libraries also returned five-node counterexamples from their separately generated first failing seeds.
+
+On broad-sampling seed 9, the runner before this change made 10,001 predicate calls during shrinking. Running the original candidate generator with the corrected runner made 101 calls and still returned seven nodes. The runner now verifies each fully fixed candidate once. The example's ordered tree candidates account for the remaining reduction from 101 to eight and produce the smaller counterexample. The comparison harness counts calls after initial discovery and before replay.
 
 ## Stateful music player
 
@@ -30,15 +34,15 @@ Fast-check runs actual scheduled promises and FluentCheck feeds the same complet
 
 ## Sampled comparison
 
-The runner uses seeds 1 through 64 and allows at most 32 property evaluations per seed. Detection runs stop at the first failure with shrinking disabled. The totals count predicate invocations on the defective subjects. The seed numbers identify trials, and each library draws from its own native generators. The correct subjects passed every sampled run.
+The runner uses seeds 1 through 64 and allows at most 32 property evaluations per seed. Detection runs stop at the first failure with shrinking disabled. The totals count predicate invocations on the defective subjects. The seed numbers identify trials, and each library draws from its own generators. The correct subjects passed every sampled run.
 
 | Defect | FluentCheck detections | fast-check detections | FluentCheck evaluations | fast-check evaluations |
 | --- | ---: | ---: | ---: | ---: |
-| Search tree ancestor violation | 7/64 | 7/64 | 1,915 | 1,957 |
+| Search tree ancestor violation, broad samplers | 7/64 | 7/64 | 1,915 | 1,957 |
 | Insertion changes the selected track | 64/64 | 64/64 | 192 | 249 |
 | Older autocomplete response replaces newer suggestions | 64/64 | 64/64 | 98 | 92 |
 
-The rare tree defect illustrates the value of a bounded proof when the combinatorial domain fits the budget. The player illustrates the convenience of native command generation and replay metadata. The autocomplete comparison shows which timing bug survives a synchronous event model and where an asynchronous scheduler provides wider coverage.
+The FluentCheck tree sampler with the locally ordered family detected **64/64** failures in **347** evaluations. That run measures the effect of changing the input distribution. The broad-sampler row shows the original comparison. The player illustrates the convenience of native command generation and replay metadata. The autocomplete comparison shows which timing bug survives a synchronous event model and where an asynchronous scheduler provides wider coverage.
 
 In the FluentCheck ports, `given` infers the fresh player session and evidence preserves the generated playlist and actions. A strategy stored in a variable can be passed to `scenario().config(strategy)` before the named bindings. Once the chain has a specific context, TypeScript requires a strategy factory that is typed for that context. The exported example functions use a named return type for `check` and `replay` so TypeScript can emit their declarations. [Example return type](../../examples/fast-check/checkable-scenario.ts)
 

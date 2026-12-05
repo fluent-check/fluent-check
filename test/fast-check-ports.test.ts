@@ -1,7 +1,9 @@
 import {expect} from 'chai'
 import {describe, it} from 'mocha'
 import * as fc from '../src/index.js'
-import {checksOnlyChildren, isSearchTree, searchTreeProperty, treeSize} from '../examples/fast-check/search-tree.js'
+import {
+  checksOnlyChildren, isSearchTree, locallyOrderedTreeDomain, searchTreeProperty, treeDomain, treeSize
+} from '../examples/fast-check/search-tree.js'
 import {checkPlayerTrace, musicPlayerProperty, playerSession, type Action} from '../examples/fast-check/music-player.js'
 import {autocompleteProperty, checkCompletionOrder, completionOrders} from '../examples/fast-check/autocomplete.js'
 
@@ -17,6 +19,37 @@ describe('Fast-check example ports', () => {
     if (evidence.kind !== 'counterexample') throw new Error('Expected an invalid accepted tree')
     expect(treeSize(evidence.bindings.tree)).to.equal(5)
     expect(mutant.replay(evidence).evidence).to.deep.equal(evidence)
+  })
+
+  it('enumerates every locally ordered tree and refutes the mutant in that domain', () => {
+    const broad = Array.from(treeDomain().enumerate() ?? [], pick => pick.value)
+    const local = locallyOrderedTreeDomain()
+    const localTrees = Array.from(local.enumerate() ?? [], pick => pick.value)
+    expect(localTrees).to.have.length(21)
+    expect(localTrees).to.have.deep.members(broad.filter(checksOnlyChildren))
+
+    const exact = fc.strategy().withExhaustive().withSampleSize(21)
+    expect(searchTreeProperty(isSearchTree, exact, local).check().outcome).to.equal('proven-pass')
+    const mutant = searchTreeProperty(checksOnlyChildren, exact, local)
+    const result = mutant.check()
+    expect(result.statistics.testsRun).to.equal(3)
+    if (result.evidence.kind !== 'counterexample') throw new Error('Expected an ancestor violation')
+    expect(mutant.replay(result.evidence).evidence).to.deep.equal(result.evidence)
+  })
+
+  it('prunes the same failing seven-node tree to five nodes', () => {
+    const broad = treeDomain()
+    const original = searchTreeProperty(checksOnlyChildren, fc.strategy().withSampleSize(32), broad)
+      .check({seed: 9}).evidence
+    if (original.kind !== 'counterexample') throw new Error('Expected the original failing tree')
+    expect(treeSize(original.bindings.tree)).to.equal(7)
+
+    const shrink = fc.strategy().withSampleSize(32).withShrinking(200)
+    const mutant = searchTreeProperty(checksOnlyChildren, shrink, broad)
+    const result = mutant.check({seed: 9})
+    if (result.evidence.kind !== 'counterexample') throw new Error('Expected a shrunk tree')
+    expect(treeSize(result.evidence.bindings.tree)).to.equal(5)
+    expect(mutant.replay(result.evidence).evidence).to.deep.equal(result.evidence)
   })
 
   it('skips duplicate tracks and replays a shrunk insert that changes the current track', () => {

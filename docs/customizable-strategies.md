@@ -46,6 +46,8 @@ fc.scenario()
   .check({ logStatistics: true })
 ```
 
+Shrinking checks each candidate with a single evaluation when it fixes every quantified input. The same property setup and assertions run for that assignment. When shrinking an earlier input leaves other quantifiers open, the explorer still searches the remaining bindings. The shrink size limits candidate attempts. [Measured example](research/fast-check-ports.md#recursive-search-trees)
+
 ## Finite-domain search
 
 `withExhaustive()` supports safe integer ranges, booleans, constants, `oneof`, mapped enumerable domains, and `empty()`. It also supports tuples, records, and unions of those domains. Custom arbitraries can provide `enumerate()`, a restartable iterable of `FluentPick` values that covers the generator's domain. Real ranges with distinct endpoints require sampling. The runner takes `withSampleSize(n)` as its predicate-evaluation limit and also bounds binding visits. It evaluates quantifiers in declaration order and stops traversing a suffix once an empty domain decides it.

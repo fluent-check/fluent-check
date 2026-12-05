@@ -249,6 +249,9 @@ export class PerArbitraryShrinker<Rec extends {}> implements Shrinker<Rec> {
       const remaining = budget.maxAttempts - attempts
       if (remaining <= 0) return false
 
+      // Once the last quantifier is fixed, each candidate has a single complete assignment.
+      const fullyBound = quantifier === scenario.quantifiers.at(-1) &&
+        scenario.quantifiers.every(q => Object.hasOwn(current, q.name) && current[q.name as keyof Rec] !== undefined)
       const candidates = quantifier.shrink(pick, sampler, Math.min(remaining, this.#batchSize))
 
       for (const candidate of candidates) {
@@ -261,7 +264,7 @@ export class PerArbitraryShrinker<Rec extends {}> implements Shrinker<Rec> {
         const partialScenario = buildPartialExecutableScenario(scenario, quantifier.name, testCase)
 
         const result = explorer.explore(partialScenario, property, sampler, {
-          maxTests: Math.min(100, budget.maxAttempts - attempts + 1)
+          maxTests: fullyBound ? 1 : Math.min(100, budget.maxAttempts - attempts + 1)
         })
 
         const accepted = mode.accept(result, testCase)

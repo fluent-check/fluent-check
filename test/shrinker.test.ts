@@ -5,6 +5,39 @@ import {FilteredArbitrary} from '../src/arbitraries/FilteredArbitrary.js'
 import {buildPartialExecutableScenario} from '../src/strategies/Shrinker.js'
 
 describe('PerArbitraryShrinker', () => {
+  it('evaluates a fully bound shrink candidate once, including its fixtures', () => {
+    const fixtures: number[] = []
+    const checked: number[] = []
+    const result = fc.scenario()
+      .config(fc.strategy().withSampleSize(1).withShrinking(100).withShrinkingStrategy('round-robin')
+        .withRandomGenerator(() => () => 0.99))
+      .forall('x', fc.integer(0, 1))
+      .given('value', ({x}) => { fixtures.push(x); return x })
+      .then(({value}) => { checked.push(value); return value === 0 })
+      .check({seed: 1})
+
+    expect(result.outcome).to.equal('counterexample')
+    expect(checked).to.deep.equal([1, 0])
+    expect(fixtures).to.deep.equal(checked)
+  })
+
+  it('continues exploring unfixed suffixes while shrinking an earlier binding', () => {
+    const checked: [number, number][] = []
+    const result = fc.scenario()
+      .config(fc.strategy().withSampleSize(1).withShrinking(100).withShrinkingStrategy('round-robin')
+        .withRandomGenerator(() => {
+          const draws = [0.9, 0.9, 0.1, 0.9]
+          return () => draws.shift() ?? 0.1
+        }))
+      .forall('x', fc.integer(0, 1))
+      .forall('y', fc.integer(0, 1))
+      .then(({x, y}) => { checked.push([x, y]); return y === 0 })
+      .check({seed: 1})
+
+    expect(result.example).to.deep.equal({x: 0, y: 1})
+    expect(checked.slice(0, 3)).to.deep.equal([[1, 1], [0, 0], [0, 1]])
+  })
+
   it('keeps bound quantifiers as constants (property-based)', () => {
     fc.prop(
       fc.integer(-100, 100),
